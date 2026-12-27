@@ -108,6 +108,7 @@ def utilities(page):
         folder = Path("/usr/bin")
         names = "cat head tail ls sort grep wc tar env timeout true false printf uname"
     tiers = Counter()
+    unique = set()
     for name in names.split():
         path = folder / name
         if not path.is_file():
@@ -122,7 +123,11 @@ def utilities(page):
             raise
         assert page.locator(".verdict").count(), (name,page.locator("#view").inner_text()[:300])
         assert page.locator("#hash code").inner_text() == hashlib.sha256(raw).hexdigest()
-        tiers[page.locator(".risk strong").inner_text()] += 1
+        unique.add(hashlib.sha256(raw).hexdigest())
+        tier = page.locator(".risk strong").inner_text()
+        tiers[tier] += 1
+        if tier in ("HIGH", "CRITICAL"):
+            print(name, "weighted categories", page.locator(".why summary").all_text_contents(), flush=True)
         page.locator("#back").click()
     assert tiers, "no platform utilities available"
-    print("Offline platform utility sample", dict(tiers), flush=True)
+    print("Offline platform utility sample", dict(tiers), len(unique), "distinct hashes", flush=True)

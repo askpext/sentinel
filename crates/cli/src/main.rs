@@ -2,7 +2,7 @@ use anyhow::{Context, Result};
 use clap::Parser;
 use sentinel_core::{
     ai::{self, PRESETS},
-    scan,
+    worker::scan,
 };
 use std::{env, path::PathBuf};
 
@@ -29,6 +29,7 @@ enum Command {
 }
 #[tokio::main(flavor = "current_thread")]
 async fn main() -> Result<()> {
+    sentinel_core::worker::dispatch();
     let Command::Scan {
         path,
         json,
@@ -45,7 +46,10 @@ async fn main() -> Result<()> {
             r.tier, r.score, r.kind, r.name, r.bytes, r.sha256
         );
         if r.truncated {
-            println!("PARTIAL SCAN — evidence may be missing")
+            println!(
+                "PARTIAL SCAN — {}",
+                r.limits.iter().cloned().collect::<Vec<_>>().join(", ")
+            )
         }
         for (i, f) in r.facts.iter().enumerate() {
             println!("[{i}] +{} {}  {}  ({})", f.points, f.group, f.value, f.at)
@@ -61,7 +65,11 @@ async fn main() -> Result<()> {
             ai::Config {
                 base: base.unwrap_or(url.into()),
                 model: model.unwrap_or(default.into()),
-                key: env::var("SENTINEL_API_KEY").unwrap_or_default(),
+                key: if name == "Ollama" {
+                    env::var("SENTINEL_OLLAMA_KEY").unwrap_or_default()
+                } else {
+                    env::var("SENTINEL_API_KEY").unwrap_or_default()
+                },
                 anthropic: name == "Anthropic",
             },
             &note,

@@ -6183,6 +6183,7 @@ dependencies = [
  "clap",
  "sentinel-core",
  "serde_json",
+ "tempfile",
  "tokio",
 ]
 
@@ -6204,6 +6205,7 @@ dependencies = [
  "anyhow",
  "apk-info-axml",
  "goblin",
+ "libc",
  "regex",
  "reqwest",
  "roxmltree",

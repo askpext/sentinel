@@ -31,9 +31,28 @@ function validate(raw: string, dossier: string) {
     throw Error("Invalid or unsupported evidence reference.");
   return JSON.stringify(a, null, 2);
 }
+async function readReply(response: Response) {
+  const reader = response.body?.getReader();
+  if (!reader) throw Error("Missing response");
+  let length = 0,
+    raw = "";
+  const decoder = new TextDecoder("utf-8", { fatal: true });
+  try {
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      length += value.byteLength;
+      if (length > 256 * 1024) throw Error("Provider response too large");
+      raw += decoder.decode(value, { stream: true });
+    }
+    return JSON.parse(raw + decoder.decode());
+  } finally {
+    await reader.cancel().catch(() => {});
+  }
+}
 export function analyst(panel: HTMLElement, dossier: string) {
   panel.innerHTML =
-    '<div class="split"><div><h2>Optional analyst</h2><p>Offline until you click Send. Review the dossier for private paths and endpoints first. Your provider receives this JSON and a fixed instruction.</p><label>Provider<select>' +
+    '<div class="split"><div><h2>Optional analyst</h2><p>Offline until you click Send. Only the summary shown here and a fixed instruction are sent. Names, hashes, addresses and extracted strings stay local.</p><label>Provider<select>' +
     presets.map((p) => "<option>" + p[0] + "</option>").join("") +
     '</select></label><label>Base URL<input type="url" id="base"></label><label>Model<input id="model"></label><label>API key<input type="password" autocomplete="off" id="key"></label><label class="check"><input type="checkbox" id="remember"> Remember key on this device</label><button class="primary">Send dossier</button></div><div><small>OUTGOING DOSSIER</small><pre></pre><small>UNVERIFIED AI INTERPRETATION</small><pre role="status">Offline</pre></div></div>';
   const field = (id: string) =>
@@ -149,7 +168,7 @@ export function analyst(panel: HTMLElement, dossier: string) {
       if (!response.ok)
         throw Error("Provider returned HTTP " + response.status);
       try {
-        const body = await response.json();
+        const body = await readReply(response);
         output.textContent = validate(
           anthropic ? body.content[0].text : body.choices[0].message.content,
           dossier,

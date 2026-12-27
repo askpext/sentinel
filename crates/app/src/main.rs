@@ -11,7 +11,7 @@ use gpui_kit::{
 use sentinel_core::{
     Fact, Report,
     ai::{self, PRESETS},
-    scan,
+    worker::scan,
 };
 use std::{path::PathBuf, sync::Arc};
 const CYAN: u32 = 0x22d3ee;
@@ -96,8 +96,8 @@ impl TableDelegate for Evidence {
         match j {
             0 => label(format!("#{id}"), MUTED),
             1 => label(format!("+{}", f.points), c),
-            2 => label(f.group, c),
-            3 if matches!(f.group, "Entropy" | "Section") => {
+            2 => label(f.group.clone(), c),
+            3 if matches!(f.group.as_str(), "Entropy" | "Section") => {
                 let e = f
                     .value
                     .split_whitespace()
@@ -166,12 +166,15 @@ impl Desk {
             .flat_map(|r| r.facts.iter().enumerate())
             .filter(|(_, f)| {
                 let visible = match self.tab {
-                    1 => matches!(f.group, "URL" | "IP" | "Webhook" | "Path" | "Network"),
-                    2 => matches!(f.group, "Entropy" | "Section" | "Signature"),
+                    1 => matches!(
+                        f.group.as_str(),
+                        "URL" | "IP" | "Webhook" | "Path" | "Network"
+                    ),
+                    2 => matches!(f.group.as_str(), "Entropy" | "Section" | "Signature"),
                     3 => {
                         f.group.contains("ermission")
                             || matches!(
-                                f.group,
+                                f.group.as_str(),
                                 "Install hook"
                                     | "Pipe to shell"
                                     | "Android"
@@ -316,7 +319,7 @@ impl Desk {
  s.provider=i;for(j,v)in [(1,p.1),(2,p.2),(3,"")]{s.fields[j].update(cx,|f,cx|f.set_value(v,w,cx))}cx.notify()
  })))))
  .children(["BASE URL","MODEL","API KEY","NOTE"].iter().enumerate().map(|(i,h)|col().gap_1().child(label(*h,MUTED)).child(Input::new(&self.fields[i+1]))))
- .child(label("Run sends the dossier and note to this URL. Check for private paths and tokens first. Keys stay in memory.",MUTED))
+ .child(label("Run sends category counts and your note to this URL. Avoid private details. Keys stay in memory.",MUTED))
  .child(button("Done",true).on_click(cx.listener(|s,_,_,cx|{s.settings=false;cx.notify()})))
     }
 }
@@ -428,7 +431,10 @@ impl Desk {
             )
             .when(r.truncated, |d| {
                 d.child(label(
-                    "PARTIAL SCAN   /   Some files or findings were skipped.",
+                    format!(
+                        "PARTIAL SCAN   /   {}",
+                        r.limits.iter().cloned().collect::<Vec<_>>().join(", ")
+                    ),
                     WARN,
                 ))
             })
@@ -444,12 +450,13 @@ impl Desk {
                     })),
             );
         if self.tab == 4 {
-            let raw = r.dossier();
+            let raw = r.analyst_dossier();
+            let local_json = r.dossier();
             let pretty = serde_json::from_str::<serde_json::Value>(&raw).unwrap();
             body=body.child(row().flex_1().min_h_0()
  .child(col().flex_1().h_full().min_w_0().child(label("UNVERIFIED INTERPRETATION",WARN)).child(div().id("analysis").overflow_y_scroll().flex_1().child(if self.analysis.is_empty(){"Review the outgoing dossier before enabling a provider in Settings. Run AI analysis to request an explanation.".into()}else{self.analysis.clone()})))
- .child(col().flex_1().h_full().min_w_0().child(button(format!("Copy JSON   /   {} B",raw.len()),false).on_click(cx.listener(move|s,_,_,cx|{cx.write_to_clipboard(ClipboardItem::new_string(raw.clone()));s.status="Dossier copied".into();cx.notify()})))
- .child(div().id("json").overflow_y_scroll().overflow_x_scroll().flex_1().child(format!("{pretty:#}")))))
+ .child(col().flex_1().h_full().min_w_0().child(button(format!("Copy local JSON   /   {} B",local_json.len()),false).on_click(cx.listener(move|s,_,_,cx|{cx.write_to_clipboard(ClipboardItem::new_string(local_json.clone()));s.status="Dossier copied".into();cx.notify()})))
+ .child(label("OUTGOING SUMMARY",MUTED)).child(div().id("json").overflow_y_scroll().overflow_x_scroll().flex_1().child(format!("{pretty:#}")))))
         } else {
             body = body
                 .child(Input::new(&self.fields[0]))
@@ -478,6 +485,7 @@ impl Render for Desk {
     }
 }
 fn main() {
+    sentinel_core::worker::dispatch();
     gpui_kit::application()
         .with_assets(gpui_kit::assets::Assets)
         .run(|cx| {

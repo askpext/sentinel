@@ -17,7 +17,7 @@ SENTINEL uses **static analysis**. It reads a program like a document, without s
 3. **Look for capabilities.** The Goblin parser reads the operating-system functions a program imports. A socket function suggests network access. Android permissions offer similar clues. Regular expressions match patterns such as URLs, sensitive paths and installation commands. A URL in a file is no proof that the program contacted it.
 4. **Measure Shannon entropy.** For each binary section, count how often each byte value occurs. A single repeated value scores 0 bits per byte. All 256 values appearing equally often score 8. SENTINEL flags values above 7 because packed or encrypted code can look like this. Compressed images can too.
 5. **Add the evidence.** Each [category](#reading-the-score) contributes points once, up to 100 total. A higher score means more reason to investigate. It does not estimate the probability of malware.
-6. **Optionally ask for an explanation.** The AI receives a compact evidence summary and instructions only when you request it. It never receives the file or changes the score. Check the JSON for private information before sending.
+6. **Optionally ask for an explanation.** The AI receives a compact evidence summary and instructions only when you request it. It never receives the file or changes the score. The summary excludes filenames, hashes and raw matches. Keep personal information out of optional notes.
 
 **Try the example.** Open [How it works](https://askpext.github.io/sentinel/#how-it-works) and select **Scan this sample**. The synthetic npm package has an install hook (+18), an embedded URL (+4), a download piped directly into a shell (+45) and an `eval` command that treats text as code (+20). That adds up to **87/100 · CRITICAL**. The scanner finds those instructions without running any of them.
 
@@ -38,7 +38,7 @@ npm run preview
 
 Open the local URL printed by Vite. The production app caches only its static assets on localhost or HTTPS. Once its service worker has installed, you can reload offline. Files and reports live in memory. The browser limits each scan to 250 MiB and 12,000 files. For larger projects use the [native builds](https://github.com/askpext/sentinel/actions/workflows/release.yml). Browser memory limits vary by device.
 
-**Private by default.** Local scanning sends no file bytes to a server. Use the JSON tab to export the ≤4 KiB dossier. The optional analyst sends that compact JSON and a fixed prompt directly to the selected provider when you click **Send dossier**. Review it first. Models can misinterpret evidence. Browser keys use session storage unless you check **Remember key**. Use a restricted key on a trusted origin. Browser storage is accessible to scripts on the same origin. A provider that blocks CORS requires the native client.
+**Private by default.** Local scanning sends no file bytes to a server. Use the JSON tab to export the ≤4 KiB dossier. The optional analyst sends a separate summary of categories, scores, evidence IDs and coverage limits and a fixed prompt directly to the selected provider when you click **Send dossier**. Review it first. Models can misinterpret evidence. Browser keys use session storage unless you check **Remember key**. Use a restricted key on a trusted origin. Browser storage is accessible to scripts on the same origin. A provider that blocks CORS requires the native client.
 
 **Deploy** the contents of `web/dist` to Cloudflare Pages or another static host that serves `.wasm` as `application/wasm`. No application server or provider secrets are required. For GitHub Pages, select GitHub Actions as the Pages source, then run [Browser](.github/workflows/web.yml) manually on main with **Publish to GitHub Pages** checked. Ordinary pushes build and test without deploying.
 
@@ -58,7 +58,7 @@ The two programs land in `target/release` as `sentinel` and `sentinel-app` (add 
 
 1. Drop one file or directory, or use **Select file** or **Select folder**. A macOS .app is a directory. Recent items live in memory for this session.
 2. Check the file hash, type, score and partial-scan indicator. The table puts weighted evidence first. Filter by text or location, then use **Sections** for entropy and **Permissions & hooks** for setup behavior.
-3. Open **AI analyst** to review or copy the exact compact JSON. Settings starts in offline mode. Choose a provider, verify the URL, enter a key if needed and turn offline mode off. Only **Run AI analysis** sends a request.
+3. Open **AI analyst** to preview the outgoing summary or copy the more detailed local JSON. Settings starts in offline mode. Choose a provider, verify the URL, enter a key if needed and turn offline mode off. Only **Run AI analysis** sends a request.
 
 ## Data flow
 
@@ -75,7 +75,7 @@ Vite UI ──► Web Worker ──► crates/wasm ──► scan_bytes / scan_v
                                                │
                                   Report + weighted evidence
                                     │                     │
-                               full local view      dossier() ≤4096 B
+                               full local view      analyst_dossier() ≤4096 B
                                                           │
                                                explicit opt-in only
                                                           ▼
@@ -88,6 +88,12 @@ Vite UI ──► Web Worker ──► crates/wasm ──► scan_bytes / scan_v
 
 [GPUI Kit](https://github.com/longbridge/gpui-kit) 1.1.0 re-exports standalone GPUI 0.3.0 and gpui-component. The desktop uses the kit's virtualized DataTable. No browser runtime or local service is required.
 
+## Scan boundaries
+
+The desktop and CLI launch a separate copy of SENTINEL to read files. The parent stops it after 120 seconds and rejects replies over 24 MiB. A reader failure produces no verdict. Browser scans use a dedicated Web Worker. Partial scans list the reasons for incomplete coverage.
+
+Read the [security model](SECURITY.md) before relying on a verdict. These changes apply to builds from current source and the updated website. The original v0.1.0 downloads predate them.
+
 ## Reading the score
 
 Only the first occurrence of a category contributes. Scores cap at 100. LOW is 0–14, REVIEW 15–44, HIGH 45–74 and CRITICAL 75–100. Incomplete scans have a REVIEW floor. A score ranks follow-up work. It is neither a probability nor a safety certificate.
@@ -95,7 +101,8 @@ Only the first occurrence of a category contributes. Scores cap at 100. LOW is 0
 | Category | Points |
 |---|---:|
 | Download piped to a shell | 45 |
-| Memory manipulation or injection import | 32 |
+| Cross-process memory import | 32 |
+| Ordinary memory management / process launch | 4 / 6 |
 | Credential API, webhook | 28 each |
 | Sensitive Android permission, dynamic loading | 25 each |
 | Persistence | 24 |
@@ -104,27 +111,27 @@ Only the first occurrence of a category contributes. Scores cap at 100. LOW is 0
 | Sensitive path, installation hook | 18 each |
 | Literal IP / network API / registry write / native APK library / URL | 12 / 8 / 8 / 5 / 4 |
 
-For example, a postinstall hook with a URL piped into sh scores 18 + 4 + 45 = **67 HIGH**. An offset like `package.json@0x28` is measured in bytes. APK offsets are relative to the decompressed member. Manifest lines refer to decoded XML. Import citations identify a symbol in the import list. Fat Mach-O offsets are relative to the indicated slice.
+For example, a postinstall hook with a URL piped into sh scores 18 + 4 + 45 = **67 HIGH**. An offset like `install.sh@0x28` is measured in bytes. APK offsets are relative to the decompressed member. Manifest offsets refer to decoded XML. npm lifecycle findings point to the decoded script field, e.g. `package.json@/scripts/postinstall`. Import citations identify a symbol in the import list. Fat Mach-O offsets are relative to the indicated slice.
 
 File hashes cover file bytes. A directory hash covers files in sorted depth-first order, each framed by an eight-byte little-endian relative path length, UTF-8 relative path with slash separators and the raw SHA-256 of that file. Empty directories and .git entries are excluded. A partial directory hash covers only the files read.
 
 ## Optional analyst
 
-CLI presets are OpenAI, DeepSeek, OpenRouter, Anthropic and Ollama. Set `SENTINEL_API_KEY` in your environment for the CLI. Desktop credentials are session-only. Use `--model` and `--base` to change defaults. Include the API version path in the base URL. Only loopback accepts HTTP. Check that your selected provider and model support the requested format.
+CLI presets are OpenAI, DeepSeek, OpenRouter, Anthropic and Ollama. Set `SENTINEL_API_KEY` for hosted CLI presets. Ollama reads only `SENTINEL_OLLAMA_KEY` if needed. Desktop credentials are session-only. Use `--model` and `--base` to change defaults. Include the API version path in the base URL. Only loopback accepts HTTP. Check that your selected provider and model support the requested format.
 
 ```sh
 sentinel scan ./client.apk --provider DeepSeek --ai --json
 sentinel scan ./package.json --ai --provider Ollama --model llama3.2
 ```
 
-Plain `--json` emits a compact dossier, including total observation count and a prioritized subset of evidence. The optional AI wrapper adds a separate unverified interpretation outside the 4 KiB limit. The request contains a fixed instruction, model settings, the compact dossier and your note. **Paths, URL origins, IPs, hashes and notes may identify private data.** Inspect the JSON first. No raw file upload. Redirects are disabled. Unknown evidence IDs and malformed responses are rejected. Valid IDs cannot guarantee truthful prose. Model output never modifies a score or runs a command.
+Plain `--json` emits a compact dossier, including total observation count and a prioritized subset of evidence. The optional AI wrapper adds a separate unverified interpretation outside the 4 KiB limit. The request contains a fixed instruction, model settings, the reduced analyst summary and your note. **Local exports can contain paths, URL origins, IPs and hashes. Notes go to the selected provider.** No raw file upload. Redirects are disabled. Unknown evidence IDs and malformed responses are rejected. Valid IDs cannot guarantee truthful prose. Model output never modifies a score or runs a command.
 
 ## What this catches and misses
 
 * PE imports and certificate directory presence, ELF dynamic imports, Mach-O imports and signature commands. Signature presence says nothing about trust. Stripped, encrypted or dynamically resolved code can hide behavior.
-* APK manifests, selected sensitive permissions, native library names and DEX string hints. No bytecode control-flow analysis or Android signature verification.
+* APK manifests, selected sensitive permissions, native library names and ELF imports and DEX string hints. No bytecode control-flow analysis or Android signature verification.
 * Installation hooks, suspicious paths, encoded strings, URLs and IPs. These are lexical indicators. Comments, tests, compressed assets and legitimate installers can trigger them. No DNS lookups, remote reputation checks, emulation or deobfuscation.
-* Regular files up to 250 MiB, directories up to 512 MiB of input and 12,000 visited entries. Links are skipped. ZIP and APK archives have a 10,000-entry limit per archive, up to three archive levels, a 2 MiB manifest limit, 64 MiB per inspected member and 256 MiB aggregate expansion budget. Findings and string matches are capped. Review partial reports carefully.
+* Regular files up to 250 MiB, directories up to 512 MiB of input and 12,000 visited entries. Links are skipped. ZIP and APK archives have a shared 10,000-entry limit across the scan, up to three archive levels, a 2 MiB manifest limit, 64 MiB per inspected member and 256 MiB aggregate expansion budget. Findings and string matches are capped. Review partial reports carefully.
 * Static parsers still process hostile data. Use a stable, read-only copy and isolate especially risky inputs. Keep OS antivirus and sandbox protections enabled.
 
 ## Development

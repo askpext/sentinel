@@ -10,10 +10,60 @@ static HOOK: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(r#"(?i-u)\b(?:preinstall|postinstall|prepare|cmdclass|build-backend)\b["']?\s*[:=]|\b(?:eval|exec)\s*[( ]|\b(?:curl|wget)\b[^\r\n|]{0,512}\|\s*(?:/bin/)?(?:ba|z)?sh\b|[A-Za-z0-9+/]{128,}={0,2}"#).unwrap()
 });
 pub fn scan(r: &mut Report, b: &[u8], path: &str, source: bool) {
+    let filename = path.rsplit(['/', '\\', '!']).next().unwrap_or("");
+    if source && filename.eq_ignore_ascii_case("package.json") {
+        if b.len() <= 2 * 1024 * 1024
+            && let Ok(mut package) = serde_json::from_slice::<serde_json::Value>(b)
+            && package.is_object()
+        {
+            package.sort_all_objects();
+            // Lifecycle commands can contain JSON escapes. Scan decoded values and
+            // cite their JSON path. Descriptions and metadata are not commands.
+            if let Some(scripts) = package["scripts"].as_object() {
+                for (i, (name, v)) in scripts.iter().enumerate() {
+                    if i >= 2048 {
+                        r.partial("script count limit");
+                        break;
+                    }
+                    let Some(command) = v.as_str() else { continue };
+                    let location = format!("{path}@/scripts/{}", super::short(name, 80));
+                    if matches!(
+                        name.as_str(),
+                        "preinstall"
+                            | "install"
+                            | "postinstall"
+                            | "prepare"
+                            | "prepublish"
+                            | "preprepare"
+                            | "postprepare"
+                    ) && !command.trim().is_empty()
+                    {
+                        r.add("Install hook", name, &location, 18);
+                    }
+                    detect(r, command.as_bytes(), &location, true, false);
+                }
+            }
+            signals(r, b, path, 0, 1);
+            return;
+        }
+        r.partial("package metadata could not be parsed");
+    }
+    let documentation = matches!(
+        filename
+            .rsplit('.')
+            .next()
+            .unwrap_or("")
+            .to_ascii_lowercase()
+            .as_str(),
+        "md" | "mdx" | "rst"
+    );
+    detect(r, b, path, source && !documentation, true);
+}
+fn detect(r: &mut Report, b: &[u8], path: &str, source: bool, metadata: bool) {
     signals(r, b, path, 0, 1);
     for (n, m) in WIDE.find_iter(b).enumerate() {
         if n >= 100000 {
-            r.truncated = true;
+            r.partial("indicator search limit");
             break;
         }
         let decoded: Vec<_> = m.as_bytes().iter().step_by(2).copied().collect();
@@ -24,7 +74,7 @@ pub fn scan(r: &mut Report, b: &[u8], path: &str, source: bool) {
     }
     for (i, m) in HOOK.find_iter(b).enumerate() {
         if i >= 4096 {
-            r.truncated = true;
+            r.partial("indicator search limit");
             break;
         }
         let v = String::from_utf8_lossy(m.as_bytes()).to_ascii_lowercase();
@@ -48,6 +98,9 @@ pub fn scan(r: &mut Report, b: &[u8], path: &str, source: bool) {
                     },
                 )
             } else {
+                if !metadata {
+                    continue;
+                }
                 (
                     "Install hook",
                     18,
@@ -60,12 +113,25 @@ pub fn scan(r: &mut Report, b: &[u8], path: &str, source: bool) {
 fn signals(r: &mut Report, b: &[u8], path: &str, base: usize, step: usize) {
     for (i, m) in SIGNAL.find_iter(b).enumerate() {
         if i >= 8192 {
-            r.truncated = true;
+            r.partial("indicator search limit");
             break;
         }
         let s = String::from_utf8_lossy(m.as_bytes());
         let lower = s.to_ascii_lowercase();
-        let (group, w) = if lower.contains("webhooks") || lower.contains("hooks.slack.com") {
+        let webhook = lower.starts_with("https://hooks.slack.com/")
+            || lower.starts_with("http://hooks.slack.com/")
+            || ["discord.com", "discordapp.com"].iter().any(|host| {
+                lower
+                    .strip_prefix("https://")
+                    .or_else(|| lower.strip_prefix("http://"))
+                    .is_some_and(|v| v.starts_with(&format!("{host}/api/webhooks/")))
+            });
+        let (group, w) = if webhook
+            || lower == "hooks.slack.com"
+            || matches!(
+                lower.as_str(),
+                "discord.com/api/webhooks" | "discordapp.com/api/webhooks"
+            ) {
             ("Webhook", 28)
         } else if lower.starts_with("http") {
             ("URL", 4)

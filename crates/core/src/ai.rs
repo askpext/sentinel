@@ -77,7 +77,7 @@ pub async fn analyze(r: &Report, c: Config, note: &str) -> Result<Analysis> {
     );
     ensure!(local || !c.key.trim().is_empty(), "missing API key");
     ensure!(note.len() <= 1024, "note exceeds 1024 bytes");
-    let d: Value = serde_json::from_str(&r.dossier())?;
+    let d: Value = serde_json::from_str(&r.analyst_dossier())?;
     let user = json!({"dossier":d,"note":note}).to_string();
     let msg = json!({"role":"user","content":user});
     let client = reqwest::Client::builder()

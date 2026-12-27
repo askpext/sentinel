@@ -11,10 +11,11 @@ export type Report = {
   score: number;
   tier: string;
   truncated: boolean;
+  limits: string[];
   facts: Fact[];
 };
 type Entry = { path: string; file: File };
-type Result = { report: Report; dossier: string };
+type Result = { report: Report; dossier: string; analyst: string };
 export const $ = <T extends HTMLElement = HTMLElement>(s: string) =>
   document.querySelector<T>(s)!;
 export const esc = (s: string) =>
@@ -37,6 +38,12 @@ const icon = (id: keyof typeof icons) =>
 const scanner =
   '<svg class="scanner" viewBox="0 0 300 210" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path stroke="#777" d="M57 50V22h28m130 0h28v28m0 110v28h-28M85 188H57v-28"/><path fill="#0a0a0a" stroke="white" d="M104 40h65l27 27v102h-92z M169 40v28h27"/><path stroke="#aaa" d="M120 66h29M120 81h60M120 94h44"/><path stroke-width="3" d="M121 123h13m5 0h6m5 0h21m6 0h4M121 135h6m4 0h18m6 0h11m5 0h10M121 147h24m5 0h9m6 0h16"/><path d="M32 109h236"/><path stroke-width="6" d="M32 109h7m222 0h7"/></svg>';
 let active: Worker | undefined;
+let deadline: number | undefined;
+function stopWorker() {
+  window.clearTimeout(deadline);
+  active?.terminate();
+  active = undefined;
+}
 let round = 0;
 const inputs = ["files", "folder"].map((id) => $<HTMLInputElement>("#" + id));
 $("#try-example").onclick = () => {
@@ -46,8 +53,7 @@ $("#try-example").onclick = () => {
 };
 function home(message = "") {
   round++;
-  active?.terminate();
-  active = undefined;
+  stopWorker();
   view.innerHTML =
     '<div class="eyebrow">' +
     badge +
@@ -98,26 +104,37 @@ function start(entries: Entry[], root = "") {
     return home(
       "Over 250 MiB or 12,000 files. Use Desktop & CLI from GitHub Releases for larger projects.",
     );
-  active?.terminate();
+  stopWorker();
+  round++;
   view.innerHTML =
     '<section class="progress"><div class="loader"></div><h2 role="status">Preparing scanner</h2><button>Cancel</button></section>';
   $(".progress button").onclick = () => home();
   const worker = (active = new Worker(new URL("./worker.ts", import.meta.url), {
     type: "module",
   }));
+  deadline = window.setTimeout(() => {
+    if (active === worker)
+      home(
+        "Scan exceeded two minutes. No verdict was issued. Try a smaller selection.",
+      );
+  }, 120000);
+  worker.onmessageerror = () => {
+    if (active === worker)
+      home("Invalid worker response. No verdict was issued.");
+  };
   worker.onmessage = ({ data }) => {
     if (active !== worker) return;
     if (data.progress) {
       $("[role=status]").textContent = data.progress;
       return;
     }
-    worker.terminate();
-    active = undefined;
+    stopWorker();
     if (data.error) home(data.error);
     else results(data.result);
   };
   worker.onerror = (e) => {
     e.preventDefault();
+    if (active !== worker) return;
     home("Scanner stopped. Try a smaller input or the native app.");
   };
   worker.postMessage({
@@ -143,13 +160,27 @@ inputs.forEach(
       );
     }),
 );
-async function collect(item: FileSystemEntry, prefix: string, out: Entry[]) {
+async function collect(
+  item: FileSystemEntry,
+  prefix: string,
+  out: Entry[],
+  state: { id: number; visited: number; bytes: number },
+  depth = 0,
+) {
+  if (state.id !== round) throw Error("Selection replaced");
+  if (++state.visited > 12001 || depth > 64)
+    throw Error(
+      "Folder exceeds the entry or depth limit. Select a smaller folder.",
+    );
   if (item.name === ".git") return;
   if (out.length >= 12000) throw Error("Folder too large. Try the native CLI.");
   if (item.isFile) {
     const file = await new Promise<File>((ok, no) =>
       (item as FileSystemFileEntry).file(ok, no),
     );
+    state.bytes += file.size;
+    if (state.bytes > 250 * 1024 ** 2)
+      throw Error("Over 250 MiB. Use the native app or CLI.");
     out.push({ file, path: prefix + item.name });
   } else {
     const reader = (item as FileSystemDirectoryEntry).createReader();
@@ -159,7 +190,7 @@ async function collect(item: FileSystemEntry, prefix: string, out: Entry[]) {
       );
       if (!batch.length) break;
       for (const child of batch)
-        await collect(child, prefix + item.name + "/", out);
+        await collect(child, prefix + item.name + "/", out, state, depth + 1);
     }
   }
 }
@@ -185,7 +216,8 @@ window.ondrop = async (e) => {
   const out: Entry[] = [];
   const root = items.length === 1 && items[0].isDirectory ? items[0].name : "";
   try {
-    for (const entry of items) await collect(entry, "", out);
+    const state = { id, visited: 0, bytes: 0 };
+    for (const entry of items) await collect(entry, "", out, state);
     if (root) out.forEach((x) => (x.path = x.path.slice(root.length + 1)));
     if (id === round) start(out, root);
   } catch (err) {
@@ -200,7 +232,7 @@ const categories = [
   "AI analyst",
   "JSON",
 ];
-function results({ report: r, dossier }: Result) {
+function results({ report: r, dossier, analyst: summary }: Result) {
   const color =
     r.score >= 75 ? "red" : r.score >= 15 || r.truncated ? "yellow" : "cyan";
   view.innerHTML =
@@ -229,7 +261,9 @@ function results({ report: r, dossier }: Result) {
     r.score +
     '"></meter></div></section>' +
     (r.truncated
-      ? '<p class="error">Partial scan. Some entries or evidence were skipped.</p>'
+      ? '<p class="error" role="alert">Partial scan. ' +
+        esc(r.limits.join(" · ")) +
+        ". Missing evidence may affect this score.</p>"
       : "") +
     '<div class="tabs">' +
     categories.map((t) => "<button>" + t + "</button>").join("") +
@@ -253,7 +287,7 @@ function results({ report: r, dossier }: Result) {
       (el.onclick = () => {
         tabs.forEach((t) => t.classList.toggle("selected", el === t));
         const a = $("article");
-        if (i === 4) return analyst(a, dossier);
+        if (i === 4) return analyst(a, summary);
         if (i === 5) {
           a.innerHTML = "<button>Export JSON ↓</button><pre></pre>";
           $("pre").textContent = JSON.stringify(JSON.parse(dossier), null, 2);

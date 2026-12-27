@@ -65,12 +65,15 @@ async fn only_compact_dossier_and_note_leave_the_machine() {
         assert_eq!(a.verdict_summary, "one URL");
         let payload = worker.join().unwrap();
         assert!(!payload.contains("UNIQUE_PRIVATE_CONTENT") && !payload.contains("private-key"));
+        for private in ["example.invalid", r.sha256.as_str(), "sample", "@0x"] {
+            assert!(!payload.contains(private));
+        }
         let v: Value = serde_json::from_str(&payload).unwrap();
         let u = v["messages"].as_array().unwrap().last().unwrap();
         let text: Value = serde_json::from_str(u["content"].as_str().unwrap()).unwrap();
         assert_eq!(
             text,
-            json!({"dossier":serde_json::from_str::<Value>(&r.dossier()).unwrap(),"note":"PDF reader"})
+            json!({"dossier":serde_json::from_str::<Value>(&r.analyst_dossier()).unwrap(),"note":"PDF reader"})
         )
     }
 }

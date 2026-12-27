@@ -75,6 +75,11 @@ with sync_playwright() as pw, tempfile.TemporaryDirectory() as tmp:
         assert got == expected, (got,expected)
         assert "secret" not in got and len(got.encode()) <= 4096
         page.locator("#back").click()
+    page.locator("#files").set_input_files({"name":"empty.exe","mimeType":"application/octet-stream","buffer":b""})
+    page.wait_for_selector(".verdict")
+    assert page.locator(".risk strong").inner_text()=="REVIEW"
+    assert "empty input" in page.locator(".error").inner_text()
+    page.locator("#back").click()
     page.evaluate("""() => {
       const dt = new DataTransfer();
       dt.items.add(new File(['echo ok'], 'drag.sh'));
@@ -122,7 +127,9 @@ with sync_playwright() as pw, tempfile.TemporaryDirectory() as tmp:
     req=outbound[0]
     assert req.headers["anthropic-dangerous-direct-browser-access"]=="true"
     payload=req.post_data_json["messages"][0]["content"]
-    assert len(payload.encode())<=4096 and json.loads(payload)["name"]=="hello.sh"
+    assert len(payload.encode())<=4096 and json.loads(payload)["type"]=="SOURCE"
+    assert not {"name","sha256","bytes"} & json.loads(payload).keys()
+    assert "hello.sh" not in payload
     assert "Hello, world!" not in req.post_data
     print("Mock analyst received compact JSON only")
     assert not errors,errors

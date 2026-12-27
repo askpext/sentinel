@@ -2,7 +2,7 @@ use sentinel_core::{Report, scan_bytes, scan_virtual_files};
 use wasm_bindgen::prelude::*;
 
 fn encode(r: Report) -> String {
-    serde_json::json!({"dossier":r.dossier(),"report":r}).to_string()
+    serde_json::json!({"dossier":r.dossier(),"analyst":r.analyst_dossier(),"report":r}).to_string()
 }
 #[wasm_bindgen]
 pub fn inspect(name: &str, bytes: &[u8]) -> Result<String, String> {

@@ -21,7 +21,7 @@ pub fn magic(b: &[u8]) -> bool {
 pub fn section(r: &mut Report, name: &str, data: &[u8], at: &str) {
     r.entropy_bytes += data.len() as u64;
     if r.entropy_bytes > 512 * super::MB {
-        r.truncated = true;
+        r.partial("entropy budget");
         return;
     }
     let e = entropy(data);
@@ -42,17 +42,25 @@ fn region(b: &[u8], start: u64, size: u64) -> Result<&[u8]> {
 }
 fn import(r: &mut Report, s: &str, p: &str) {
     let name = s.trim_start_matches('_').to_ascii_lowercase();
+    // Common runtime and desktop functions deserve less weight than explicit
+    // cross-process operations. Retain the exact symbol in the local report.
+    if matches!(
+        name.as_str(),
+        "virtualalloc" | "virtualalloc2" | "virtualprotect" | "mprotect"
+    ) {
+        r.add("Memory management", s, &format!("{p}:imports"), 4);
+        return;
+    }
     for (group, w, terms) in [
         (
-            "Memory / injection",
+            "Cross-process memory",
             32,
             &[
-                "virtualalloc",
-                "virtualprotect",
+                "virtualallocex",
+                "virtualprotectex",
                 "writeprocessmemory",
                 "createremotethread",
                 "ptrace",
-                "mprotect",
                 "mach_vm_write",
             ][..],
         ),
@@ -89,18 +97,11 @@ fn import(r: &mut Report, s: &str, p: &str) {
             &["createservice", "launchd", "smjobbless", "sd_bus"][..],
         ),
         (
-            "Shell",
-            22,
-            &[
-                "shellexecute",
-                "createprocess",
-                "winexec",
-                "system",
-                "popen",
-                "execv",
-                "posix_spawn",
-            ][..],
+            "Process launch",
+            6,
+            &["shellexecute", "createprocess", "execv", "posix_spawn"][..],
         ),
+        ("Shell", 22, &["winexec", "system", "popen"][..]),
     ] {
         if terms.iter().any(|&t| match t {
             "system" | "connect" | "socket" | "sendto" | "popen" | "ptrace" | "mprotect" => {
@@ -228,5 +229,27 @@ mod tests {
         assert_eq!(r.facts[0].group, "Registry write");
         import(&mut r, "_system", "a");
         assert_eq!(r.facts[1].group, "Shell");
+    }
+}
+
+#[cfg(test)]
+mod calibration {
+    use super::*;
+    #[test]
+    fn operating_system_primitives_are_distinct() {
+        let mut r = Report::default();
+        for s in [
+            "VirtualAlloc",
+            "VirtualProtect",
+            "CreateProcessW",
+            "ShellExecuteW",
+        ] {
+            import(&mut r, s, "sample")
+        }
+        assert_eq!(r.score, 10);
+        import(&mut r, "WriteProcessMemory", "sample");
+        assert_eq!(r.score, 42);
+        import(&mut r, "system", "sample");
+        assert_eq!(r.score, 64);
     }
 }

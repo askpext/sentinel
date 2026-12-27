@@ -6,6 +6,8 @@ on:
     tags: ['v*']
 permissions:
   contents: read
+  id-token: write
+  attestations: write
 jobs:
   build:
     strategy:
@@ -36,6 +38,16 @@ jobs:
       - run: cargo test --workspace --locked
       - run: cargo clippy --workspace --locked -- -D warnings
       - run: cargo build --release --locked --target ${{ matrix.target }}
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.13'
+      - run: python .github/scripts/native_smoke.py target/${{ matrix.target }}/release
+      - uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          create-storage-record: false
+          subject-path: |
+            target/${{ matrix.target }}/release/sentinel${{ matrix.ext }}
+            target/${{ matrix.target }}/release/sentinel-app${{ matrix.ext }}
       - uses: actions/upload-artifact@v4
         with:
           name: sentinel-${{ matrix.target }}

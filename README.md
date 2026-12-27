@@ -48,7 +48,7 @@ Open **Overview & capabilities** to see which categories added points. Expand a 
 
 ### What the browser tests measure
 
-[The benchmark](web/scripts/benchmark.py) runs through Chromium against the built WASM scanner. It checks 24 expected signals, 16 controls and 4 partial scans. Cases include paired ELF and Android fixtures, npm lifecycle scripts, nested ZIPs, UTF-16LE strings and documentation examples. Each test checks the tier and coverage, plus the expected category when applicable. The positive threshold is REVIEW or higher. Partial inputs are scored separately.
+[The benchmark](web/scripts/benchmark.py) runs through Chromium against the built WASM scanner. It checks 27 expected signals, 18 controls and 4 partial scans. Cases include paired ELF and Android fixtures, npm lifecycle scripts, nested ZIPs, UTF-16LE strings and documentation examples. Each test checks the tier and coverage, plus the expected category when applicable. The positive threshold is REVIEW or higher. Partial inputs are scored separately.
 
 These are synthetic rule regressions. Passing them cannot establish real-world malware detection rates. A separate offline run checks SHA-256 against Python for installed utilities and prints their observed tiers. System versions vary. Run both suites using the browser smoke test below.
 
@@ -124,6 +124,8 @@ Only the first occurrence of a category contributes. Scores cap at 100. LOW is 0
 | Section entropy above 7 bits/byte, encoded blob, dynamic execution | 20 each |
 | Sensitive path, installation hook | 18 each |
 | Literal IP / network API / registry write / native APK library / URL | 12 / 8 / 8 / 5 / 4 |
+
+A lone hex digit followed by `::` may be a symbol fragment. It remains visible without IP points unless bracketed. The JavaScript expression `process.env` is listed separately from sensitive file paths.
 
 For example, a postinstall hook with a URL piped into sh scores 18 + 4 + 45 = **67 HIGH**. An offset like `install.sh@0x28` is measured in bytes. APK offsets are relative to the decompressed member. Manifest offsets refer to decoded XML. npm lifecycle findings point to the decoded script field, e.g. `package.json@/scripts/postinstall`. Import citations identify a symbol in the import list. Fat Mach-O offsets are relative to the indicated slice.
 

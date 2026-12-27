@@ -118,6 +118,23 @@ fn signals(r: &mut Report, b: &[u8], path: &str, base: usize, step: usize) {
         }
         let s = String::from_utf8_lossy(m.as_bytes());
         let lower = s.to_ascii_lowercase();
+        // JavaScript process.env is an environment object, not a file path.
+        if s == ".env"
+            && b[..m.start()].ends_with(b"process")
+            && (m.start() == 7
+                || matches!(
+                    b[m.start() - 8],
+                    b' ' | b'\n' | b'\t' | b'(' | b'=' | b'{' | b',' | b';'
+                ))
+        {
+            r.add(
+                "Environment reference",
+                "process.env",
+                &format!("{path}@0x{:x}", base + (m.start() - 7) * step),
+                0,
+            );
+            continue;
+        }
         let webhook = lower.starts_with("https://hooks.slack.com/")
             || lower.starts_with("http://hooks.slack.com/")
             || ["discord.com", "discordapp.com"].iter().any(|host| {
@@ -152,7 +169,17 @@ fn signals(r: &mut Report, b: &[u8], path: &str, base: usize, step: usize) {
             {
                 continue;
             }
-            ("IP", 12)
+            // A single hex digit followed by :: is also common in symbol
+            // fragments. Preserve the observation without letting it claim
+            // the IP weight before an unambiguous address appears.
+            if s.len() == 3
+                && s.ends_with("::")
+                && !(prefix.ends_with(b"[") && b.get(m.end()) == Some(&b']'))
+            {
+                ("Ambiguous address", 0)
+            } else {
+                ("IP", 12)
+            }
         } else if lower.contains(':') || lower.as_bytes()[0].is_ascii_digit() {
             continue;
         } else if lower.contains("systemd")

@@ -131,3 +131,14 @@ fn archive_with_only_placeholders_reports_missing_content() {
     assert_eq!(report.tier, "REVIEW");
     assert!(report.limits.contains("empty archive"));
 }
+
+#[test]
+fn ambiguous_symbol_does_not_claim_address_weight() {
+    let r = scan_bytes("symbols.txt", b"5::").unwrap();
+    assert_eq!(r.score, 0);
+    assert_eq!(r.facts[0].group, "Ambiguous address");
+    for data in ["[5::]", "5:: 2001:db8::1", "5:: [::1]", "5:: 192.0.2.1"] {
+        let r = scan_bytes("symbols.txt", data.as_bytes()).unwrap();
+        assert_eq!(r.score, 12, "{data}");
+    }
+}

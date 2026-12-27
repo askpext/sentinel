@@ -320,7 +320,7 @@ function results({ report: r, dossier, analyst: summary }: Result) {
         }
         const filter = [
           /.*/,
-          /^(IP|Network|URL|Path|Webhook)$/,
+          /^(IP|Ambiguous address|Network|URL|Path|Webhook)$/,
           /^(Entropy|Section|Signature)$/,
           /ermission|hook|Android|Pipe|Dynamic|Encoded|Native|Persistence|Registry/,
         ][i];

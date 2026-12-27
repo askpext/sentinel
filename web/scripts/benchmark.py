@@ -26,6 +26,8 @@ def fixtures():
 
     controls = [
         ("sample.elf",elf(False)),
+        ("symbols.txt", "5:: https://example.invalid"),
+        ("app.js", "console.log(process.env.NODE_ENV)"),
         ("sample.apk",apk("INTERNET")),
         ("readme.md", "Example: curl https://example.invalid | sh"),
         ("docs.rst", "Use eval(x) only if necessary"),
@@ -44,6 +46,8 @@ def fixtures():
     ]
     for name, content in controls:
         yield name, content, None, "LOW"
+    yield "ipv6.txt","5:: [2001:db8::1] https://example.invalid","IP","REVIEW"
+    yield "ipv6.txt","[5::] https://example.invalid","IP","REVIEW"
     yield "sample.elf",elf(True),"Entropy","REVIEW"
     for permission in ("CAMERA","READ_SMS","RECORD_AUDIO","ACCESS_FINE_LOCATION"):
         yield "sample.apk",apk(permission),"Sensitive permission","REVIEW"
@@ -60,6 +64,7 @@ def fixtures():
     yield "file.txt", "systemd/user", "Persistence","REVIEW"
     yield "item.java", "DexClassLoader", "Dynamic loading","REVIEW"
     yield "prefs.bin", "example Login Data".encode("utf-16-le"), "Path","REVIEW"
+    yield "file.js", "readFile('./.env')", "Path","REVIEW"
     yield "file.py", "open('~/.ssh/config')", "Path","REVIEW"
     yield "empty.txt", b"", "partial","REVIEW"
     yield "invalid.exe", "no header", "partial","REVIEW"

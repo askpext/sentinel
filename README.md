@@ -48,7 +48,7 @@ Open **Overview & capabilities** to see which categories added points. Expand a 
 
 ### What the browser tests measure
 
-[The benchmark](web/scripts/benchmark.py) runs through Chromium against the built WASM scanner. It checks 27 expected signals, 18 controls and 4 partial scans. Cases include paired ELF and Android fixtures, npm lifecycle scripts, nested ZIPs, UTF-16LE strings and documentation examples. Each test checks the tier and coverage, plus the expected category when applicable. The positive threshold is REVIEW or higher. Partial inputs are scored separately.
+[The benchmark](web/scripts/benchmark.py) runs through Chromium against the built WASM scanner. It checks 28 expected signals, 19 controls and 4 partial scans. Cases include paired ELF and Android fixtures, npm lifecycle scripts, nested ZIPs, UTF-16LE strings and documentation examples. Each test checks the tier and coverage, plus the expected category when applicable. The positive threshold is REVIEW or higher. Partial inputs are scored separately.
 
 These are synthetic rule regressions. Passing them cannot establish real-world malware detection rates. A separate offline run checks SHA-256 against Python for installed utilities and prints their observed tiers. System versions vary. Run both suites using the browser smoke test below.
 
@@ -122,6 +122,7 @@ Only the first occurrence of a category contributes. Scores cap at 100. LOW is 0
 | Persistence | 24 |
 | Shell import | 22 |
 | Section entropy above 7 bits/byte, encoded blob, dynamic execution | 20 each |
+| Bare .env filename in compiled code | 6 |
 | Sensitive path, installation hook | 18 each |
 | Literal IP / network API / registry write / native APK library / URL | 12 / 8 / 8 / 5 / 4 |
 

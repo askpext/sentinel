@@ -19,6 +19,8 @@ const checks: Record<string, string> = {
     "Code may be loaded at runtime. Check the source and integrity of the loaded module.",
   Persistence:
     "Check whether starting automatically is expected for this application.",
+  "Environment filename":
+    "A compiled-in .env filename may be a default. Check whether the program actually reads configuration files.",
   Path: "Check whether the tool needs access to the referenced sensitive location.",
   Webhook:
     "Confirm the destination belongs to a service you trust. A string alone does not show data was sent.",

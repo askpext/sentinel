@@ -26,6 +26,7 @@ def fixtures():
 
     controls = [
         ("sample.elf",elf(False)),
+        ("defaults.elf",elf(False)+b".env"),
         ("symbols.txt", "5:: https://example.invalid"),
         ("app.js", "console.log(process.env.NODE_ENV)"),
         ("sample.apk",apk("INTERNET")),
@@ -48,6 +49,7 @@ def fixtures():
         yield name, content, None, "LOW"
     yield "ipv6.txt","5:: [2001:db8::1] https://example.invalid","IP","REVIEW"
     yield "ipv6.txt","[5::] https://example.invalid","IP","REVIEW"
+    yield "path.elf",elf(False)+b"/app/.env","Path","REVIEW"
     yield "sample.elf",elf(True),"Entropy","REVIEW"
     for permission in ("CAMERA","READ_SMS","RECORD_AUDIO","ACCESS_FINE_LOCATION"):
         yield "sample.apk",apk(permission),"Sensitive permission","REVIEW"

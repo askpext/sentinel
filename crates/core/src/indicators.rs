@@ -43,7 +43,7 @@ pub fn scan(r: &mut Report, b: &[u8], path: &str, source: bool) {
                     detect(r, command.as_bytes(), &location, true, false);
                 }
             }
-            signals(r, b, path, 0, 1);
+            signals(r, b, path, 0, 1, false);
             return;
         }
         r.partial("package metadata could not be parsed");
@@ -60,14 +60,15 @@ pub fn scan(r: &mut Report, b: &[u8], path: &str, source: bool) {
     detect(r, b, path, source && !documentation, true);
 }
 fn detect(r: &mut Report, b: &[u8], path: &str, source: bool, metadata: bool) {
-    signals(r, b, path, 0, 1);
+    let binary = super::binary::magic(b);
+    signals(r, b, path, 0, 1, binary);
     for (n, m) in WIDE.find_iter(b).enumerate() {
         if n >= 100000 {
             r.partial("indicator search limit");
             break;
         }
         let decoded: Vec<_> = m.as_bytes().iter().step_by(2).copied().collect();
-        signals(r, &decoded, path, m.start(), 2);
+        signals(r, &decoded, path, m.start(), 2, binary);
     }
     if !source {
         return;
@@ -110,7 +111,7 @@ fn detect(r: &mut Report, b: &[u8], path: &str, source: bool, metadata: bool) {
         r.add(group, label, &format!("{path}@0x{:x}", m.start()), points)
     }
 }
-fn signals(r: &mut Report, b: &[u8], path: &str, base: usize, step: usize) {
+fn signals(r: &mut Report, b: &[u8], path: &str, base: usize, step: usize, binary: bool) {
     for (i, m) in SIGNAL.find_iter(b).enumerate() {
         if i >= 8192 {
             r.partial("indicator search limit");
@@ -187,6 +188,13 @@ fn signals(r: &mut Report, b: &[u8], path: &str, base: usize, step: usize) {
             || lower.contains("launchagents")
         {
             ("Persistence", 24)
+        } else if binary
+            && lower == ".env"
+            && !b[..m.start()].ends_with(b"/")
+            && !b[..m.start()].ends_with(b"\\")
+        {
+            // A compiled-in default filename alone cannot establish file access.
+            ("Environment filename", 6)
         } else {
             ("Path", 18)
         };

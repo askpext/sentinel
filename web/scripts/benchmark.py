@@ -108,9 +108,12 @@ def utilities(page):
         path = folder / name
         if not path.is_file():
             continue
-        page.locator("#files").set_input_files(str(path))
-        page.wait_for_selector(".verdict")
-        assert page.locator("#hash code").inner_text() == hashlib.sha256(path.read_bytes()).hexdigest()
+        print("Offline scan", name, flush=True)
+        raw = path.read_bytes()
+        page.locator("#files").set_input_files(dict(name=name,mimeType="application/octet-stream",buffer=raw))
+        page.wait_for_selector(".verdict, #view > .error")
+        assert page.locator(".verdict").count(), (name,page.locator("#view").inner_text()[:300])
+        assert page.locator("#hash code").inner_text() == hashlib.sha256(raw).hexdigest()
         tiers[page.locator(".risk strong").inner_text()] += 1
         page.locator("#back").click()
     assert tiers, "no platform utilities available"

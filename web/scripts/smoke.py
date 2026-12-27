@@ -52,6 +52,26 @@ with sync_playwright() as pw, tempfile.TemporaryDirectory() as tmp:
             page.screenshot(path=str(root / "target/sections.png"))
         page.locator("#back").click()
 
+    import benchmark
+    benchmark.run(page)
+    page.locator(".sample").last.click()
+    page.wait_for_selector(".why summary")
+    assert "+45" in page.locator(".why summary").first.inner_text()
+    page.get_by_text("JSON",exact=True).click()
+    def export(selector):
+        with page.expect_download() as result:
+            page.locator(selector).click()
+        return result.value.path().read_text(encoding="utf-8")
+    full = json.loads(export("#full"))
+    report = export("#text")
+    assert full["score"] == full["uncappedPoints"] == 87
+    assert full["sha256"] in report and "Pipe to shell" in report
+    for driver in full["drivers"]:
+        fact = full["facts"][driver["id"]]
+        assert fact["at"] == driver["at"] and fact["group"] == driver["group"]
+    page.locator("#back").click()
+    assert not page.locator("iframe").count()
+    print("Full report, citations and text export passed")
     repo = Path(tmp)/"project"
     repo.mkdir()
     example = repo/"test.sh"
@@ -98,8 +118,8 @@ with sync_playwright() as pw, tempfile.TemporaryDirectory() as tmp:
     assert "250 MiB" in page.locator(".error").inner_text()
     page.reload()
     page.wait_for_selector("#drop")
-    assert all(method=="GET" and url.startswith(origin+"/") for method,url in requests),requests
-    print("Local scans:",len(requests),"static GETs, zero external requests or uploads")
+    assert all(method=="GET" and url.startswith((origin+"/","blob:null/")) for method,url in requests),requests
+    print("Local scans:",len(requests),"static or in-memory GETs, zero external requests or uploads")
     page.set_viewport_size({"width": 390,"height":844})
     assert page.evaluate("document.body.scrollWidth <= innerWidth")
     page.screenshot(path=str(root/"target/mobile.png"),full_page=True)
@@ -109,6 +129,10 @@ with sync_playwright() as pw, tempfile.TemporaryDirectory() as tmp:
     page.locator(".sample").first.click()
     page.wait_for_selector(".verdict")
     assert page.locator(".risk strong").inner_text() == "LOW"
+    page.locator("#back").click()
+    benchmark.utilities(page)
+    page.locator(".sample").first.click()
+    page.wait_for_selector(".verdict")
     page.context.set_offline(False)
     print("Disconnected reload and scan passed")
     page.get_by_text("AI analyst", exact=True).click()
@@ -134,5 +158,26 @@ with sync_playwright() as pw, tempfile.TemporaryDirectory() as tmp:
     print("Mock analyst received compact JSON only")
     assert not errors,errors
     print("Three demos and four native comparisons passed. Zero console errors.")
+    # Local test double runs under the very same frame and worker policy.
+    # Keep intentional CSP refusal separate from normal console assertions.
+    probe = browser.new_page(service_workers="block")
+    attempts = []
+    probe.on("request",lambda req: attempts.append(req.url) if req.url.endswith("/probe") else None)
+    probe.route("**/assets/worker-*.js",lambda route: route.fulfill(content_type="text/javascript",body="""
+        self.onmessage = async () => {
+          let blocked = false;
+          try { await fetch('"""+origin+"""/probe', {mode:'no-cors'}); } catch { blocked = true; }
+          postMessage({error:blocked && self.origin==='null' ? 'Isolation verified' : 'Isolation failed'});
+        }
+    """))
+    probe.goto(origin)
+    probe.locator(".sample").first.click()
+    probe.wait_for_selector("text=Isolation verified",timeout=10000)
+    assert not attempts,attempts
+    # Cancel a scan before the reader is ready. No worker should outlive it.
+    probe.evaluate("() => { document.querySelector('.sample').click(); document.querySelector('.progress button').click(); }")
+    assert not probe.locator("iframe").count()
+    assert probe.locator("#drop").is_visible()
+    print("Opaque worker, blocked fetch and cancellation verified")
     browser.close()
 server.shutdown()

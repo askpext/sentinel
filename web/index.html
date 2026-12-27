@@ -2,6 +2,10 @@
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self' https: http://localhost:* http://127.0.0.1:*; frame-src 'self'; worker-src 'self'; base-uri 'none'; form-action 'none'"
+    />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta name="referrer" content="no-referrer" />
     <meta name="color-scheme" content="dark" />
@@ -45,7 +49,8 @@
         <p>
           SENTINEL reads files without running them. The same Rust scanner
           powers the CLI, desktop app and browser. WebAssembly (WASM) runs it in
-          a background Web Worker so you can keep using the page.
+          a background Web Worker inside a sandboxed frame. The scanner cannot
+          read the page’s stored keys or fetch data from the network.
         </p>
         <div class="guide">
           <div class="steps">

@@ -38,6 +38,20 @@ npm run preview
 
 Open the local URL printed by Vite. The production app caches only its static assets on localhost or HTTPS. Once its service worker has installed, you can reload offline. Files and reports live in memory. The browser limits each scan to 250 MiB and 12,000 files. For larger projects use the [native builds](https://github.com/askpext/sentinel/actions/workflows/release.yml). Browser memory limits vary by device.
 
+### Read and export a browser report
+
+Open **Overview & capabilities** to see which categories added points. Expand a reason to find its evidence ID, location and a suggested check. A score over 100 is capped, and incomplete coverage raises the minimum tier to REVIEW even at zero points. The JSON tab offers three local downloads.
+
+- **Export JSON** saves the compact dossier (up to 4 KiB).
+- **Full evidence JSON** saves all retained observations, stable IDs within this scan, score drivers and coverage limits under the `sentinel.web/1` schema.
+- **Text report** saves a readable checklist with SHA-256 and cited evidence. Full reports may contain private URLs and paths. Treat them like the original files.
+
+### What the browser tests measure
+
+[The benchmark](web/scripts/benchmark.py) runs through Chromium against the built WASM scanner. It checks 24 expected signals, 16 controls and 4 partial scans. Cases include paired ELF and Android fixtures, npm lifecycle scripts, nested ZIPs, UTF-16LE strings and documentation examples. Each test checks the tier and coverage, plus the expected category when applicable. The positive threshold is REVIEW or higher. Partial inputs are scored separately.
+
+These are synthetic rule regressions. Passing them cannot establish real-world malware detection rates. A separate offline run checks SHA-256 against Python for installed utilities and prints their observed tiers. System versions vary. Run both suites using the browser smoke test below.
+
 **Private by default.** Local scanning sends no file bytes to a server. Use the JSON tab to export the ≤4 KiB dossier. The optional analyst sends a separate summary of categories, scores, evidence IDs and coverage limits and a fixed prompt directly to the selected provider when you click **Send dossier**. Review it first. Models can misinterpret evidence. Browser keys use session storage unless you check **Remember key**. Use a restricted key on a trusted origin. Browser storage is accessible to scripts on the same origin. A provider that blocks CORS requires the native client.
 
 **Deploy** the contents of `web/dist` to Cloudflare Pages or another static host that serves `.wasm` as `application/wasm`. No application server or provider secrets are required. For GitHub Pages, select GitHub Actions as the Pages source, then run [Browser](.github/workflows/web.yml) manually on main with **Publish to GitHub Pages** checked. Ordinary pushes build and test without deploying.

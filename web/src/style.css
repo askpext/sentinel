@@ -585,3 +585,37 @@ pre {
     font-size: 10px;
   }
 }
+
+.why {
+  background: var(--panel);
+  border: 1px solid var(--line);
+  padding: 18px;
+  margin-bottom: 20px;
+  overflow-wrap: anywhere;
+}
+.why details {
+  border-top: 1px solid var(--line);
+  padding: 11px 0;
+}
+.why summary {
+  cursor: pointer;
+}
+.why strong {
+  color: var(--yellow);
+}
+.why code {
+  display: block;
+  margin-top: 12px;
+  color: var(--cyan);
+}
+.why p {
+  margin: 10px 0 14px;
+  line-height: 1.5;
+}
+.why > small:last-child {
+  display: block;
+  margin-top: 10px;
+}
+article .buttons {
+  flex-wrap: wrap;
+}

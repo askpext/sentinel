@@ -25,14 +25,12 @@ pub fn inspect(r: &mut Report, b: &[u8], path: &str, depth: u8) -> Result<String
         "aggregate archive entry limit exceeded"
     );
     r.archive_entries += z.len();
-    if z.is_empty() {
-        r.partial("empty archive")
-    }
     if z.index_for_name("AndroidManifest.xml").is_none() {
         ensure!(
             !path.to_lowercase().ends_with(".apk"),
             "missing Android manifest"
         );
+        let mut has_content = false;
         for i in 0..z.len() {
             let Ok(entry) = z.by_index(i) else {
                 r.partial("unreadable archive member");
@@ -44,12 +42,16 @@ pub fn inspect(r: &mut Report, b: &[u8], path: &str, depth: u8) -> Result<String
             }
             let at = format!("{path}!{}", entry.name());
             let size = entry.size();
+            has_content |= size > 0;
             let result =
                 member(r, entry, size, 64 * MB).and_then(|bytes| r.inspect(&bytes, &at, depth + 1));
             if let Err(e) = result {
                 r.partial("archive members skipped");
                 r.add("Skipped", &e.to_string(), &at, 0)
             }
+        }
+        if !has_content {
+            r.partial("empty archive");
         }
         return Ok("ZIP".into());
     }

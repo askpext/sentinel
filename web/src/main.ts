@@ -1,3 +1,5 @@
+import { explain, exportEvidence, saveReport } from "./report";
+import { isolate } from "./isolation";
 import "./style.css";
 import { sample } from "./demos";
 import { analyst } from "./analyst";
@@ -19,7 +21,12 @@ type Result = { report: Report; dossier: string; analyst: string };
 export const $ = <T extends HTMLElement = HTMLElement>(s: string) =>
   document.querySelector<T>(s)!;
 export const esc = (s: string) =>
-  s.replace(/[&<>"']/g, (c) => "&#" + c.charCodeAt(0) + ";");
+  s
+    .replace(
+      /[\u202a-\u202e\u2066-\u2069]/g,
+      (c) => "\\u" + c.charCodeAt(0).toString(16),
+    )
+    .replace(/[&<>"']/g, (c) => "&#" + c.charCodeAt(0) + ";");
 const view = $("#view");
 const badge = '<span class="local"><i></i>LOCAL WASM · 0 BYTES UPLOADED</span>';
 const icons = {
@@ -37,7 +44,7 @@ const icon = (id: keyof typeof icons) =>
   '"/></svg>';
 const scanner =
   '<svg class="scanner" viewBox="0 0 300 210" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path stroke="#777" d="M57 50V22h28m130 0h28v28m0 110v28h-28M85 188H57v-28"/><path fill="#0a0a0a" stroke="white" d="M104 40h65l27 27v102h-92z M169 40v28h27"/><path stroke="#aaa" d="M120 66h29M120 81h60M120 94h44"/><path stroke-width="3" d="M121 123h13m5 0h6m5 0h21m6 0h4M121 135h6m4 0h18m6 0h11m5 0h10M121 147h24m5 0h9m6 0h16"/><path d="M32 109h236"/><path stroke-width="6" d="M32 109h7m222 0h7"/></svg>';
-let active: Worker | undefined;
+let active: ReturnType<typeof isolate> | undefined;
 let deadline: number | undefined;
 function stopWorker() {
   window.clearTimeout(deadline);
@@ -109,38 +116,31 @@ function start(entries: Entry[], root = "") {
   view.innerHTML =
     '<section class="progress"><div class="loader"></div><h2 role="status">Preparing scanner</h2><button>Cancel</button></section>';
   $(".progress button").onclick = () => home();
-  const worker = (active = new Worker(new URL("./worker.ts", import.meta.url), {
-    type: "module",
-  }));
+  const worker = (active = isolate(
+    { entries, root: root || (entries.length > 1 ? "Selected files" : "") },
+    (data) => {
+      if (active !== worker) return;
+      if (data.progress) {
+        $("[role=status]").textContent = data.progress;
+        return;
+      }
+      stopWorker();
+      if (data.error) home(String(data.error));
+      else {
+        try {
+          results(data.result);
+        } catch {
+          home("Invalid scanner report. No verdict issued.");
+        }
+      }
+    },
+  ));
   deadline = window.setTimeout(() => {
     if (active === worker)
       home(
         "Scan exceeded two minutes. No verdict was issued. Try a smaller selection.",
       );
   }, 120000);
-  worker.onmessageerror = () => {
-    if (active === worker)
-      home("Invalid worker response. No verdict was issued.");
-  };
-  worker.onmessage = ({ data }) => {
-    if (active !== worker) return;
-    if (data.progress) {
-      $("[role=status]").textContent = data.progress;
-      return;
-    }
-    stopWorker();
-    if (data.error) home(data.error);
-    else results(data.result);
-  };
-  worker.onerror = (e) => {
-    e.preventDefault();
-    if (active !== worker) return;
-    home("Scanner stopped. Try a smaller input or the native app.");
-  };
-  worker.postMessage({
-    entries,
-    root: root || (entries.length > 1 ? "Selected files" : ""),
-  });
 }
 inputs.forEach(
   (input, i) =>
@@ -233,6 +233,16 @@ const categories = [
   "JSON",
 ];
 function results({ report: r, dossier, analyst: summary }: Result) {
+  if (
+    !/^[a-f0-9]{64}$/.test(r.sha256) ||
+    !["LOW", "REVIEW", "HIGH", "CRITICAL"].includes(r.tier) ||
+    !Number.isInteger(r.score) ||
+    r.score < 0 ||
+    r.score > 100 ||
+    r.facts.some((f) => !Number.isInteger(f.points))
+  )
+    throw Error("Invalid report");
+  const { drivers, advice, total } = explain(r);
   const color =
     r.score >= 75 ? "red" : r.score >= 15 || r.truncated ? "yellow" : "cyan";
   view.innerHTML =
@@ -269,13 +279,14 @@ function results({ report: r, dossier, analyst: summary }: Result) {
     categories.map((t) => "<button>" + t + "</button>").join("") +
     "</div><article></article>";
   $("#back").onclick = () => home();
+  const hashLabel = $("#hash code");
   $("#hash").onclick = async () => {
     try {
       await navigator.clipboard.writeText(r.sha256);
-      $("#hash code").textContent = "Copied";
+      hashLabel.textContent = "Copied";
       setTimeout(() => {
         if (document.querySelector("#hash code"))
-          $("#hash code").textContent = r.sha256;
+          hashLabel.textContent = r.sha256;
       }, 1400);
     } catch {
       window.prompt("SHA-256", r.sha256);
@@ -289,17 +300,22 @@ function results({ report: r, dossier, analyst: summary }: Result) {
         const a = $("article");
         if (i === 4) return analyst(a, summary);
         if (i === 5) {
-          a.innerHTML = "<button>Export JSON ↓</button><pre></pre>";
-          $("pre").textContent = JSON.stringify(JSON.parse(dossier), null, 2);
-          $("article button").onclick = () => {
-            const link = document.createElement("a");
-            link.href = URL.createObjectURL(
-              new Blob([dossier], { type: "application/json" }),
-            );
-            link.download = "sentinel.json";
-            link.click();
-            setTimeout(() => URL.revokeObjectURL(link.href), 5000);
-          };
+          a.innerHTML =
+            '<h3>Local exports</h3><p>Full reports include paths and matched strings. Review before sharing.</p><div class="buttons"><button id="compact">Export JSON ↓</button><button id="full">Full evidence JSON ↓</button><button id="text">Text report ↓</button></div><p>Compact dossier · ' +
+            new TextEncoder().encode(dossier).length +
+            " bytes · " +
+            JSON.parse(dossier).evidence.length +
+            " of " +
+            r.facts.length +
+            " observations</p><pre></pre>";
+          $("article pre").textContent = JSON.stringify(
+            JSON.parse(dossier),
+            null,
+            2,
+          );
+          $("#compact").onclick = () => saveReport("sentinel.json", dossier);
+          $("#full").onclick = () => exportEvidence(r, false);
+          $("#text").onclick = () => exportEvidence(r, true);
           return;
         }
         const filter = [
@@ -314,6 +330,37 @@ function results({ report: r, dossier, analyst: summary }: Result) {
           .sort((a, b) => b.points - a.points);
         a.innerHTML =
           '<input id="search" type="search" placeholder="Filter evidence or location…" aria-label="Filter evidence"><div id="rows"></div>';
+        if (i === 0) {
+          a.insertAdjacentHTML(
+            "afterbegin",
+            '<section class="why"><small>WHY THIS SCORE / ' +
+              drivers.length +
+              " WEIGHTED CATEGORIES" +
+              (total > 100 ? " · " + total + " POINTS CAPPED AT 100" : "") +
+              "</small><p>" +
+              advice +
+              "</p>" +
+              drivers
+                .map(
+                  (d, j) =>
+                    "<details " +
+                    (j === 0 ? "open" : "") +
+                    "><summary><strong>+" +
+                    d.points +
+                    "</strong> " +
+                    esc(d.group) +
+                    " <small>#" +
+                    d.id +
+                    "</small></summary><code>" +
+                    esc(d.at) +
+                    "</code><p>" +
+                    d.check +
+                    "</p></details>",
+                )
+                .join("") +
+              "<small>Static signals only · No sample executed</small></section>",
+          );
+        }
         const input = $<HTMLInputElement>("#search");
         function refresh() {
           const matched = rows.filter((f) =>
@@ -360,6 +407,11 @@ function results({ report: r, dossier, analyst: summary }: Result) {
               el.querySelector("button")!.onclick = next;
             }
           }
+          if (!matched.length)
+            el.insertAdjacentHTML(
+              "beforeend",
+              "<p>No matching evidence in this view.</p>",
+            );
           next();
         }
         input.oninput = refresh;

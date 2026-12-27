@@ -1,14 +1,14 @@
-import init, { inspect, Folder } from "./pkg/sentinel_wasm";
+import { initSync, inspect, Folder } from "./pkg/sentinel_wasm";
 type Entry = { path: string; file: File };
 self.onmessage = async ({
   data,
 }: {
-  data: { entries: Entry[]; root: string };
+  data: { entries: Entry[]; wasm: ArrayBuffer; root: string };
 }) => {
   try {
     const { entries, root } = data;
     postMessage({ progress: "Loading scanner" });
-    await init();
+    initSync({ module: data.wasm });
     let json: string;
     if (root) {
       const folder = new Folder();

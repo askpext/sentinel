@@ -101,7 +101,7 @@ export function analyst(panel: HTMLElement, dossier: string) {
     button.disabled = true;
     try {
       const url = new URL(base.value);
-      const local = ["localhost", "127.0.0.1", "[::1]"].includes(url.hostname);
+      const local = ["localhost", "127.0.0.1"].includes(url.hostname);
       if (
         url.username ||
         url.password ||
@@ -109,7 +109,7 @@ export function analyst(panel: HTMLElement, dossier: string) {
         url.hash ||
         !(url.protocol === "https:" || (url.protocol === "http:" && local))
       )
-        throw Error("Enter an HTTPS API base or HTTP loopback URL.");
+        throw Error("Enter an HTTPS API base or HTTP URL on localhost or 127.0.0.1.");
       if (!local && !key.value) throw Error("Enter an API key.");
       if (new TextEncoder().encode(dossier).length > 4096)
         throw Error("Dossier exceeds the allowed size.");

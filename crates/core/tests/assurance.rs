@@ -124,3 +124,10 @@ fn symlinks_are_not_inspected() {
     let r = sentinel_core::scan(root).unwrap();
     assert!(r.truncated && r.facts.is_empty());
 }
+
+#[test]
+fn archive_with_only_placeholders_reports_missing_content() {
+    let report = sentinel_core::scan_bytes("empty.zip", &archive("empty.txt", b"")).unwrap();
+    assert_eq!(report.tier, "REVIEW");
+    assert!(report.limits.contains("empty archive"));
+}

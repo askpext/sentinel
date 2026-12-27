@@ -311,7 +311,7 @@ impl Desk {
     fn drawer(&self, cx: &mut Context<Self>) -> Div {
         col().w(px(328.)).flex_none().bg(rgb(PANEL)).p_4().border_l_1().border_color(rgb(LINE))
  .child(label("ANALYST  /  SETTINGS",WHITE))
- .child(button(if self.offline{"Offline only   /   ON"}else{"Offline only   /   OFF"},self.offline).on_click(cx.listener(|s,_,_,cx|{if !s.busy{s.offline=!s.offline;cx.notify()}})))
+ .child(button(if self.offline{"Offline only   /   ON"}else{"Offline only   /   OFF"},self.offline).on_click(cx.listener(|s,_,_,cx|{if !s.busy{s.offline = !s.offline;cx.notify()}})))
  .child(row().flex_wrap().children(PRESETS.iter().enumerate().map(|(i,p)|button(p.0,i==self.provider).on_click(cx.listener(move|s,_,w,cx|{
  s.provider=i;for(j,v)in [(1,p.1),(2,p.2),(3,"")]{s.fields[j].update(cx,|f,cx|f.set_value(v,w,cx))}cx.notify()
  })))))
@@ -471,7 +471,7 @@ impl Render for Desk {
  .child(label(" /  STATIC INSPECTOR",MUTED).flex_1())
  .child(label(if self.offline{"OFFLINE"}else{"AI ENABLED"},if self.offline{CYAN}else{WARN}))
  .when(self.report.is_some(),|d|d.child(button("New scan",false).on_click(cx.listener(|s,_,w,cx|{if !s.busy{s.report=None;s.status.clear();s.fields[0].update(cx,|f,cx|f.set_value("",w,cx));s.fields[4].update(cx,|f,cx|f.set_value("",w,cx));cx.notify()}}))))
- .child(button("Settings",self.settings).on_click(cx.listener(|s,_,_,cx|{s.settings=!s.settings;cx.notify()}))))
+ .child(button("Settings",self.settings).on_click(cx.listener(|s,_,_,cx|{s.settings = !s.settings;cx.notify()}))))
  .when(!self.status.is_empty(),|d|d.child(label(self.status.clone(),WARN).px_5().pt_2()))
  .child(div().flex().flex_1().min_h_0().child(content).when(self.settings,|d|d.child(self.drawer(cx))))
  .child(row().px_5().py_3().border_t_1().border_color(rgb(LINE)).child(label("Static evidence only. A low score cannot establish safety. Keep your antivirus and sandbox protections.",MUTED)))

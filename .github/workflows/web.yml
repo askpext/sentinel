@@ -1,0 +1,54 @@
+name: Browser
+on:
+  push:
+    branches: [main]
+    paths: ['web/**', 'crates/wasm/**', 'crates/core/**', 'Cargo.*', '.github/workflows/web.yml']
+  pull_request:
+  workflow_dispatch:
+    inputs:
+      deploy:
+        description: Publish to GitHub Pages
+        type: boolean
+        default: false
+permissions:
+  contents: read
+jobs:
+  web:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: wasm32-unknown-unknown
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: wasm-bindgen-cli@0.2.131
+      - run: npm ci && npm run build
+        working-directory: web
+      - run: cargo build --locked -p sentinel
+      - run: |
+          python3 -m venv .venv
+          .venv/bin/pip install playwright
+          .venv/bin/python -m playwright install --with-deps chromium
+          .venv/bin/python web/scripts/smoke.py
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: web/dist
+  deploy:
+    needs: web
+    if: github.event_name == 'workflow_dispatch' && inputs.deploy && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.publish.outputs.page_url }}
+    steps:
+      - uses: actions/deploy-pages@v4
+        id: publish

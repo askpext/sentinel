@@ -1,9 +1,39 @@
 use super::{MB, Report, indicators};
 use anyhow::{Result, ensure};
 use std::io::{Cursor, Read};
-pub fn inspect(r: &mut Report, b: &[u8], path: &str) -> Result<()> {
+pub fn inspect(r: &mut Report, b: &[u8], path: &str, depth: u8) -> Result<String> {
     let mut z = zip::ZipArchive::new(Cursor::new(b))?;
     ensure!(z.len() <= 10000, "APK entry limit exceeded");
+    if z.index_for_name("AndroidManifest.xml").is_none() {
+        ensure!(
+            !path.to_lowercase().ends_with(".apk"),
+            "missing Android manifest"
+        );
+        for i in 0..z.len() {
+            let entry = z.by_index(i)?;
+            if entry.is_dir() {
+                continue;
+            }
+            let at = format!("{path}!{}", entry.name());
+            let limit = (256 * MB).saturating_sub(r.expanded).min(64 * MB);
+            if entry.size() > limit {
+                r.truncated = true;
+                continue;
+            }
+            let mut data = Vec::new();
+            entry.take(limit + 1).read_to_end(&mut data)?;
+            ensure!(
+                data.len() as u64 <= limit,
+                "archive expansion budget exceeded"
+            );
+            r.expanded += data.len() as u64;
+            if let Err(e) = r.inspect(&data, &at, depth + 1) {
+                r.truncated = true;
+                r.add("Skipped", &e.to_string(), &at, 0)
+            }
+        }
+        return Ok("ZIP".into());
+    }
     let mut found = false;
     for i in 0..z.len() {
         let entry = z.by_index(i)?;
@@ -98,5 +128,5 @@ pub fn inspect(r: &mut Report, b: &[u8], path: &str) -> Result<()> {
         }
     }
     ensure!(found, "ZIP has no AndroidManifest.xml");
-    Ok(())
+    Ok("APK".into())
 }

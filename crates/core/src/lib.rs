@@ -1,4 +1,5 @@
 //! Static inspection. No child processes, target loading, or network access in scan().
+#[cfg(not(target_arch = "wasm32"))]
 pub mod ai;
 mod apk;
 mod binary;
@@ -7,7 +8,9 @@ use anyhow::{Context, Result, ensure};
 use serde::Serialize;
 use serde_json::json;
 use sha2::{Digest, Sha256};
-use std::{collections::BTreeSet, fs, io::Read, path::Path};
+use std::collections::BTreeSet;
+#[cfg(not(target_arch = "wasm32"))]
+use std::{fs, io::Read, path::Path};
 
 const MB: u64 = 1024 * 1024;
 #[derive(Clone, Debug, Serialize)]
@@ -93,7 +96,7 @@ impl Report {
         for (i, f) in sorted.into_iter().take(64) {
             let value = if matches!(f.group, "URL" | "Webhook") {
                 // Keep URL credentials, query strings and webhook tokens local.
-                reqwest::Url::parse(&f.value)
+                url::Url::parse(&f.value)
                     .map(|u| u.origin().ascii_serialization())
                     .unwrap_or_else(|_| "redacted endpoint".into())
             } else {
@@ -109,13 +112,16 @@ impl Report {
         }
         x.to_string()
     }
-    fn inspect(&mut self, data: &[u8], path: &str) -> Result<String> {
+    fn inspect(&mut self, data: &[u8], path: &str, depth: u8) -> Result<String> {
         if binary::magic(data) {
             return binary::inspect(self, data, path);
         }
-        if data.starts_with(b"PK\x03\x04") || path.to_lowercase().ends_with(".apk") {
-            apk::inspect(self, data, path)?;
-            return Ok("APK".into());
+        if data.starts_with(b"PK\x03\x04")
+            || data.starts_with(b"PK\x05\x06")
+            || path.to_lowercase().ends_with(".apk")
+        {
+            ensure!(depth < 3, "nested archive depth exceeded");
+            return apk::inspect(self, data, path, depth);
         }
         let script = !data.iter().take(4096).any(|b| *b == 0);
         indicators::scan(self, data, path, script);
@@ -125,10 +131,11 @@ impl Report {
         Ok(if script { "SOURCE" } else { "DATA" }.into())
     }
 }
+#[cfg(not(target_arch = "wasm32"))]
 fn read(path: &Path, remaining: u64) -> Result<Vec<u8>> {
     let meta = fs::symlink_metadata(path)?;
     ensure!(meta.is_file() && !link(&meta), "expected regular file");
-    let limit = remaining.min(128 * MB);
+    let limit = remaining.min(250 * MB);
     ensure!(meta.len() <= limit, "input exceeds scan budget");
     let mut bytes = Vec::new();
     fs::File::open(path)?
@@ -137,6 +144,7 @@ fn read(path: &Path, remaining: u64) -> Result<Vec<u8>> {
     ensure!(bytes.len() as u64 <= limit, "input changed during scan");
     Ok(bytes)
 }
+#[cfg(not(target_arch = "wasm32"))]
 fn link(m: &fs::Metadata) -> bool {
     #[cfg(windows)]
     {
@@ -148,6 +156,7 @@ fn link(m: &fs::Metadata) -> bool {
         m.is_symlink()
     }
 }
+#[cfg(not(target_arch = "wasm32"))]
 pub fn scan(path: impl AsRef<Path>) -> Result<Report> {
     let p = path.as_ref();
     let meta = fs::symlink_metadata(p)?;
@@ -200,23 +209,71 @@ pub fn scan(path: impl AsRef<Path>) -> Result<Report> {
                 r.truncated = true;
                 continue;
             };
-            hash.update((rel.len() as u64).to_le_bytes());
-            hash.update(rel.as_bytes());
-            hash.update(Sha256::digest(&data));
-            r.bytes += data.len() as u64;
-            r.files += 1;
-            if let Err(e) = r.inspect(&data, &rel) {
-                r.truncated = true;
-                r.add("Skipped", &e.to_string(), &rel, 0)
-            }
+            add_file(&mut r, &mut hash, &rel, &data);
         }
     } else {
-        let data = read(p, 128 * MB)?;
-        hash.update(&data);
-        r.bytes = data.len() as u64;
-        r.files = 1;
-        r.kind = r.inspect(&data, &name).context("cannot inspect file")?;
+        return scan_bytes(&name, &read(p, 250 * MB)?);
     }
+    Ok(finish(r, hash))
+}
+fn add_file(r: &mut Report, hash: &mut Sha256, rel: &str, data: &[u8]) {
+    hash.update((rel.len() as u64).to_le_bytes());
+    hash.update(rel.as_bytes());
+    hash.update(Sha256::digest(data));
+    r.bytes += data.len() as u64;
+    r.files += 1;
+    if let Err(e) = r.inspect(data, rel, 0) {
+        r.truncated = true;
+        r.add("Skipped", &e.to_string(), rel, 0)
+    }
+}
+pub fn scan_bytes(name: &str, data: &[u8]) -> Result<Report> {
+    ensure!(data.len() as u64 <= 250 * MB, "file exceeds 250 MiB");
+    let mut r = Report {
+        name: short(name, 180),
+        bytes: data.len() as u64,
+        files: 1,
+        ..Default::default()
+    };
+    let mut hash = Sha256::new();
+    hash.update(data);
+    r.kind = r.inspect(data, name, 0).context("cannot inspect file")?;
+    Ok(finish(r, hash))
+}
+pub fn scan_virtual_files(name: &str, mut files: Vec<(String, Vec<u8>)>) -> Result<Report> {
+    let mut r = Report {
+        name: short(name, 180),
+        kind: if name.ends_with(".app") {
+            "APP"
+        } else {
+            "REPO"
+        }
+        .into(),
+        ..Default::default()
+    };
+    let mut hash = Sha256::new();
+    files.sort_by(|a, b| a.0.split('/').cmp(b.0.split('/')));
+    for (path, data) in files {
+        if path.split('/').any(|s| s == ".git") {
+            continue;
+        }
+        ensure!(
+            !path.split('/').any(|s| matches!(s, "" | "." | "..")),
+            "invalid virtual file name"
+        );
+        if r.files >= 12000
+            || path.split('/').count() > 64
+            || data.len() as u64 > 250 * MB
+            || r.bytes + data.len() as u64 > 512 * MB
+        {
+            r.truncated = true;
+            continue;
+        }
+        add_file(&mut r, &mut hash, &path, &data)
+    }
+    Ok(finish(r, hash))
+}
+fn finish(mut r: Report, hash: Sha256) -> Report {
     r.sha256 = format!("{:x}", hash.finalize());
     r.tier = match r.score {
         75.. => "CRITICAL",
@@ -225,9 +282,12 @@ pub fn scan(path: impl AsRef<Path>) -> Result<Report> {
         _ if r.truncated => "REVIEW",
         _ => "LOW",
     };
-    Ok(r)
+    r
 }
 pub fn entropy(bytes: &[u8]) -> f64 {
+    if bytes.is_empty() {
+        return 0.0;
+    }
     let mut counts = [0usize; 256];
     for b in bytes {
         counts[*b as usize] += 1

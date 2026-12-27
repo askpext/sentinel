@@ -82,17 +82,11 @@ fn import(r: &mut Report, s: &str, p: &str) {
                 "secret_password",
             ][..],
         ),
+        ("Registry write", 8, &["regsetvalue", "regcreatekey"][..]),
         (
             "Persistence",
             24,
-            &[
-                "regsetvalue",
-                "regcreatekey",
-                "createservice",
-                "launchd",
-                "smjobbless",
-                "sd_bus",
-            ][..],
+            &["createservice", "launchd", "smjobbless", "sd_bus"][..],
         ),
         (
             "Shell",
@@ -108,7 +102,12 @@ fn import(r: &mut Report, s: &str, p: &str) {
             ][..],
         ),
     ] {
-        if terms.iter().any(|t| name.starts_with(t)) {
+        if terms.iter().any(|&t| match t {
+            "system" | "connect" | "socket" | "sendto" | "popen" | "ptrace" | "mprotect" => {
+                name.split('@').next() == Some(t)
+            }
+            _ => name.starts_with(t),
+        }) {
             r.add(group, s, &format!("{p}:imports"), w);
             break;
         }
@@ -172,11 +171,16 @@ pub fn inspect(r: &mut Report, b: &[u8], path: &str) -> Result<String> {
             if pe.is_64 { "PE64" } else { "PE32" }
         }
         Object::Elf(elf) => {
-            for s in &elf.section_headers {
-                if s.sh_type != goblin::elf::section_header::SHT_NOBITS {
+            for (index, s) in elf.section_headers.iter().enumerate() {
+                if s.sh_type != goblin::elf::section_header::SHT_NOBITS
+                    && s.sh_type != goblin::elf::section_header::SHT_NULL
+                {
                     section(
                         r,
-                        elf.shdr_strtab.get_at(s.sh_name).unwrap_or("?"),
+                        elf.shdr_strtab
+                            .get_at(s.sh_name)
+                            .filter(|v| !v.is_empty())
+                            .unwrap_or(&format!("section {index}")),
                         region(b, s.sh_offset, s.sh_size)?,
                         &format!("{path}@0x{:x}", s.sh_offset),
                     )
@@ -204,4 +208,25 @@ pub fn inspect(r: &mut Report, b: &[u8], path: &str) -> Result<String> {
     };
     indicators::scan(r, b, path, false);
     Ok(kind.into())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn distinguish_api_names_from_prefixes() {
+        let mut r = Report::default();
+        for v in [
+            "SystemParametersInfoForDpi",
+            "ConnectNamedPipe",
+            "SystemTimeToFileTime",
+        ] {
+            import(&mut r, v, "a")
+        }
+        assert!(r.facts.is_empty());
+        import(&mut r, "RegSetValueExW", "a");
+        assert_eq!(r.facts[0].group, "Registry write");
+        import(&mut r, "_system", "a");
+        assert_eq!(r.facts[1].group, "Shell");
+    }
 }

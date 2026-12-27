@@ -6212,8 +6212,18 @@ dependencies = [
  "sha2 0.10.9",
  "tempfile",
  "tokio",
+ "url",
  "walkdir",
  "zip",
+]
+
+[[package]]
+name = "sentinel-wasm"
+version = "0.1.0"
+dependencies = [
+ "sentinel-core",
+ "serde_json",
+ "wasm-bindgen",
 ]
 
 [[package]]

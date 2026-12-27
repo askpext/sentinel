@@ -8,7 +8,28 @@ sentinel scan ./project --json > dossier.json
 sentinel scan ./client.apk --ai --provider Ollama --note "An offline PDF reader"
 ```
 
-## Build from source
+## Try in Browser (Zero Upload)
+
+Drop an EXE, DLL, ELF, Mach-O, APK, ZIP, script or folder into the browser. Try **Clean utility**, **Packed unsigned binary** or **Sketchy npm postinstall** for an instant demo. Each sample is real synthetic input processed by Rust in a Web Worker.
+
+**Run locally** with Node 24, npm and Rust. The wasm-bindgen CLI version must match Cargo.lock.
+
+```sh
+rustup target add wasm32-unknown-unknown
+cargo install wasm-bindgen-cli --version 0.2.131 --locked
+cd web
+npm ci
+npm run build
+npm run preview
+```
+
+Open the local URL printed by Vite. The production app caches only its static assets on localhost or HTTPS. Once its service worker has installed, you can reload offline. Files and reports live in memory. The browser limits each scan to 250 MiB and 12,000 files. For larger projects use the [native builds](https://github.com/askpext/sentinel/actions/workflows/release.yml). Browser memory limits vary by device.
+
+**Private by default.** Local scanning sends no file bytes to a server. Use the JSON tab to export the ≤4 KiB dossier. The optional analyst sends that compact JSON and a fixed prompt directly to the selected provider when you click **Send dossier**. Review it first. Models can misinterpret evidence. Browser keys use session storage unless you check **Remember key**. Use a restricted key on a trusted origin. Browser storage is accessible to scripts on the same origin. A provider that blocks CORS requires the native client.
+
+**Deploy** the contents of `web/dist` to Cloudflare Pages or another static host that serves `.wasm` as `application/wasm`. No application server or provider secrets are required. For GitHub Pages, select GitHub Actions as the Pages source, then run [Browser](.github/workflows/web.yml) manually on main with **Publish to GitHub Pages** checked. Ordinary pushes build and test without deploying.
+
+## Native desktop and CLI
 
 Use a recent stable Rust toolchain (developed with Rust 1.100). Install MSVC C++ Build Tools and the Windows SDK on Windows, or Xcode on macOS. On Ubuntu see the package list in [release.yml](.github/workflows/release.yml). The Linux build enables X11 and needs a graphics driver. A CLI-only install skips the UI dependencies.
 
@@ -29,22 +50,23 @@ The two programs land in `target/release` as `sentinel` and `sentinel-app` (add 
 ## Data flow
 
 ```text
-crates/cli  (clap) ─────────┐
-                           ├──► crates/core::scan(path)
-crates/app  (GPUI Kit) ────┘        │
-                                    ├─ bounded reads + SHA-256
-                                    ├─ binary    goblin PE / ELF / Mach-O
-                                    ├─ apk       ZIP → AXML / XML + DEX strings
-                                    └─ indicators  source, ASCII, UTF-16LE
-                                              │
-                                              ▼
+CLI / GPUI desktop ──► scan(path) ──► bounded reads and sorted directory walk
+                                                         │
+Vite UI ──► Web Worker ──► crates/wasm ──► scan_bytes / scan_virtual_files
+                                                         │
+                                  crates/core ◄──────────┘
+                                  ├─ SHA-256 and deterministic score
+                                  ├─ goblin PE / ELF / Mach-O
+                                  ├─ ZIP / APK → AXML / XML + DEX strings
+                                  └─ source, ASCII and UTF-16LE indicators
+                                               │
                                   Report + weighted evidence
                                     │                     │
                                full local view      dossier() ≤4096 B
                                                           │
                                                explicit opt-in only
                                                           ▼
-                                          ai::analyze + optional note
+                                   native reqwest or browser fetch
                                                           │
                                       OpenAI-compatible or Anthropic
                                                           │
@@ -67,7 +89,7 @@ Only the first occurrence of a category contributes. Scores cap at 100. LOW is 0
 | Shell import | 22 |
 | Section entropy above 7 bits/byte, encoded blob, dynamic execution | 20 each |
 | Sensitive path, installation hook | 18 each |
-| Literal IP / network API / native APK library / URL | 12 / 8 / 5 / 4 |
+| Literal IP / network API / registry write / native APK library / URL | 12 / 8 / 8 / 5 / 4 |
 
 For example, a postinstall hook with a URL piped into sh scores 18 + 4 + 45 = **67 HIGH**. An offset like `package.json@0x28` is measured in bytes. APK offsets are relative to the decompressed member. Manifest lines refer to decoded XML. Import citations identify a symbol in the import list. Fat Mach-O offsets are relative to the indicated slice.
 
@@ -89,7 +111,7 @@ Plain `--json` emits a compact dossier, including total observation count and a 
 * PE imports and certificate directory presence, ELF dynamic imports, Mach-O imports and signature commands. Signature presence says nothing about trust. Stripped, encrypted or dynamically resolved code can hide behavior.
 * APK manifests, selected sensitive permissions, native library names and DEX string hints. No bytecode control-flow analysis or Android signature verification.
 * Installation hooks, suspicious paths, encoded strings, URLs and IPs. These are lexical indicators. Comments, tests, compressed assets and legitimate installers can trigger them. No DNS lookups, remote reputation checks, emulation or deobfuscation.
-* Regular files up to 128 MiB, directories up to 512 MiB of input and 12,000 visited entries. Links are skipped. APKs have a 10,000-entry limit, 2 MiB manifest limit, 64 MiB per DEX file and 256 MiB aggregate expansion budget. Findings and string matches are capped. Review partial reports carefully.
+* Regular files up to 250 MiB, directories up to 512 MiB of input and 12,000 visited entries. Links are skipped. ZIP and APK archives have a 10,000-entry limit per archive, up to three archive levels, a 2 MiB manifest limit, 64 MiB per inspected member and 256 MiB aggregate expansion budget. Findings and string matches are capped. Review partial reports carefully.
 * Static parsers still process hostile data. Use a stable, read-only copy and isolate especially risky inputs. Keep OS antivirus and sandbox protections enabled.
 
 ## Development
@@ -101,9 +123,8 @@ cargo clippy --workspace
 cargo build --release
 ```
 
+For browser smoke tests, build the web bundle, run `cargo build -p sentinel`, install Python Playwright and Chromium, then run `python web/scripts/smoke.py` from the repository root. The test serves the production bundle locally, compares browser exports byte for byte with CLI results, checks offline reload and intercepts a mock analyst request.
+
 Fixtures are synthetic. Provider tests use a loopback listener and require no key. No sample is executed.
 
 [MIT](LICENSE)
-
-
-

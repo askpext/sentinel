@@ -72,6 +72,20 @@ fn signals(r: &mut Report, b: &[u8], path: &str, base: usize, step: usize) {
         } else if lower.contains("classloader") || lower == "runtime.exec" {
             ("Dynamic loading", 25)
         } else if s.parse::<IpAddr>().is_ok() {
+            // Reject namespace fragments such as std::fs and the bare unspecified address.
+            let identifier = |b: &u8| b.is_ascii_alphanumeric() || *b == b'_';
+            let prefix = &b[m.start().saturating_sub(24)..m.start()];
+            if prefix.to_ascii_lowercase().ends_with(b"version=\"")
+                || prefix.to_ascii_lowercase().ends_with(b"version='")
+            {
+                continue;
+            }
+            if s == "::"
+                || b.get(m.end()).is_some_and(identifier)
+                || (step == 1 && m.start() > 0 && identifier(&b[m.start() - 1]))
+            {
+                continue;
+            }
             ("IP", 12)
         } else if lower.contains(':') || lower.as_bytes()[0].is_ascii_digit() {
             continue;

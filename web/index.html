@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="referrer" content="no-referrer" />
+    <meta name="color-scheme" content="dark" />
+    <title>SENTINEL — Local file inspector</title>
+    <link rel="icon" href="data:," />
+  </head>
+  <body>
+    <header>
+      <nav>
+        <a class="brand" href="./"
+          ><svg
+            width="34"
+            height="36"
+            viewBox="0 0 34 36"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="3"
+          >
+            <path d="M16 33 4 25V5l13-3 13 3v20l-12 8" />
+            <path d="M24 11H11v6h12v6H10" /></svg
+          >SENTINEL</a
+        ><span class="version">v0.1</span
+        ><a
+          href="https://github.com/askpext/sentinel"
+          target="_blank"
+          rel="noreferrer"
+          >GitHub ↗</a
+        ><a
+          class="native"
+          href="https://github.com/askpext/sentinel/releases"
+          rel="noreferrer"
+          target="_blank"
+          >↓ Desktop & CLI</a
+        >
+      </nav>
+    </header>
+    <main id="view"></main>
+    <input hidden type="file" multiple id="files" /><input
+      hidden
+      type="file"
+      multiple
+      webkitdirectory
+      id="folder"
+    />
+    <footer>
+      <span>Static inspection only. A low score cannot establish safety.</span
+      ><span>RUST / WASM</span>
+    </footer>
+    <script type="module" src="./src/main.ts"></script>
+  </body>
+</html>

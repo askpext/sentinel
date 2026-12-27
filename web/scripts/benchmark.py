@@ -123,10 +123,16 @@ def utilities(page):
             raise
         assert page.locator(".verdict").count(), (name,page.locator("#view").inner_text()[:300])
         assert page.locator("#hash code").inner_text() == hashlib.sha256(raw).hexdigest()
-        unique.add(hashlib.sha256(raw).hexdigest())
+        digest = hashlib.sha256(raw).hexdigest()
+        first = digest not in unique
+        unique.add(digest)
         tier = page.locator(".risk strong").inner_text()
         tiers[tier] += 1
-        if tier in ("HIGH", "CRITICAL"):
+        if first and tier in ("HIGH", "CRITICAL"):
+            for group in ("Path", "IP"):
+                row = page.locator(".fact").filter(has=page.get_by_text(group,exact=True)).first
+                if row.count():
+                    print(group, row.locator("div").evaluate("node => node.firstChild.textContent")[:48],flush=True)
             print(name, "weighted categories", page.locator(".why summary").all_text_contents(), flush=True)
         page.locator("#back").click()
     assert tiers, "no platform utilities available"

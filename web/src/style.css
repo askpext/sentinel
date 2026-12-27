@@ -1,3 +1,104 @@
+.guide-link {
+  color: var(--cyan);
+  white-space: nowrap;
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+#how-it-works {
+  margin-top: 54px;
+  padding-top: 32px;
+  border-top: 1px solid var(--line);
+}
+#how-it-works > p {
+  max-width: 85ch;
+  margin-top: 12px;
+}
+.guide {
+  display: grid;
+  grid-template-columns: 1.4fr 1fr;
+  align-items: start;
+  gap: 36px;
+}
+.guide p {
+  font-size: 14px;
+  margin: 0 0 16px;
+}
+.steps {
+  counter-reset: step;
+}
+.steps details {
+  counter-increment: step;
+  border-bottom: 1px solid var(--line);
+}
+.steps summary {
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 18px 0;
+  font-weight: bold;
+  list-style: none;
+}
+.steps summary::-webkit-details-marker {
+  display: none;
+}
+.steps summary::before {
+  content: counter(step, decimal-leading-zero);
+  color: var(--cyan);
+  font-weight: normal;
+}
+.steps summary::after {
+  content: "+";
+  margin-left: auto;
+  color: var(--dim);
+}
+.steps details[open] summary::after {
+  content: "−";
+  color: var(--cyan);
+}
+.steps summary:hover {
+  color: var(--cyan);
+}
+.steps p {
+  margin-left: 31px;
+}
+.guide aside {
+  background: var(--panel);
+  border: 1px solid var(--line);
+  padding: 24px;
+}
+.guide h3 {
+  font-size: 20px;
+  margin: 12px 0;
+}
+.guide dl div {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 0;
+  border-top: 1px solid var(--line);
+}
+.guide dd {
+  margin: 0;
+  color: var(--yellow);
+}
+.guide dl div:last-child,
+.guide dl div:last-child dd {
+  color: var(--red);
+  font-weight: bold;
+}
+.guide button {
+  width: 100%;
+}
+@media (max-width: 850px) {
+  .guide {
+    grid-template-columns: 1fr;
+    gap: 24px;
+  }
+  .guide aside {
+    padding: 18px;
+  }
+}
 * {
   box-sizing: border-box;
 }

@@ -23,8 +23,10 @@ self.addEventListener('activate',e=>e.waitUntil((async()=>{
   await self.clients.claim()
 })()))
 self.addEventListener('fetch',e=>{
-  if(e.request.method!=='GET'||!assets.includes(e.request.url))return
-  e.respondWith(caches.open(current).then(async c=>(await c.match(e.request))||fetch(e.request)))
+  const url = new URL(e.request.url)
+  url.hash = ''
+  if(e.request.method!=='GET'||!assets.includes(url.href))return
+  e.respondWith(caches.open(current).then(async c=>(await c.match(url.href))||fetch(e.request)))
 })
 `,
 );

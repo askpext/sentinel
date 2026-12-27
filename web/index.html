@@ -38,7 +38,112 @@
         >
       </nav>
     </header>
-    <main id="view"></main>
+    <main>
+      <div id="view"></div>
+      <section id="how-it-works" aria-labelledby="guide-title">
+        <h2 id="guide-title">How it works</h2>
+        <p>
+          SENTINEL reads files without running them. The same Rust scanner
+          powers the CLI, desktop app and browser. WebAssembly (WASM) runs it in
+          a background Web Worker so you can keep using the page.
+        </p>
+        <div class="guide">
+          <div class="steps">
+            <details open>
+              <summary>How does it recognize a file?</summary>
+              <p>
+                Many files start with a pattern called magic bytes. Renaming a
+                Windows program to a photo leaves those bytes intact. SENTINEL
+                checks the internal structure too. For example, it looks inside
+                a ZIP for the Android manifest that identifies an APK.
+              </p>
+            </details>
+            <details>
+              <summary>What does SHA-256 tell me?</summary>
+              <p>
+                SHA-256 turns the file’s bytes into a 64-character fingerprint.
+                Compare it with a trusted publisher’s hash to check that you
+                received the same file. A match alone cannot prove it’s safe.
+              </p>
+            </details>
+            <details>
+              <summary>How does it spot risky behavior?</summary>
+              <p>
+                A Rust library called Goblin reads the functions a program
+                imports. A socket function suggests it can use the network.
+                SENTINEL also reads Android permissions and uses regular
+                expressions to find URLs, sensitive paths and install commands.
+                Finding a URL cannot tell you whether the program contacted it.
+              </p>
+            </details>
+            <details>
+              <summary>What is Shannon entropy?</summary>
+              <p>
+                It measures how evenly the byte values in a section are
+                distributed. One repeated byte scores 0. All 256 values
+                occurring equally often score 8. Above 7, SENTINEL flags the
+                section for review. Ordinary compression can look just as random
+                as encryption.
+              </p>
+            </details>
+            <details>
+              <summary>How does the score work?</summary>
+              <p>
+                Each category adds points once. Ten ordinary URLs still add only
+                4 points. The total stops at 100. An 87 means there are several
+                reasons to investigate. It doesn’t mean an 87% chance of
+                malware.
+              </p>
+              <p>
+                LOW 0–14 · REVIEW 15–44 · HIGH 45–74 · CRITICAL 75–100.
+                Incomplete scans get at least REVIEW.
+              </p>
+            </details>
+            <details>
+              <summary>What leaves my browser?</summary>
+              <p>
+                Local scans upload nothing. If you choose Send dossier, the
+                optional AI analyst sends a summary of up to 4 KiB and a fixed
+                prompt to your provider. Review the JSON first since it can
+                include file names, paths and network addresses. The AI can
+                explain findings but cannot change the score.
+              </p>
+            </details>
+          </div>
+          <aside aria-label="Example score">
+            <small>EXAMPLE / SKETCHY NPM POSTINSTALL</small>
+            <h3>Why did it score 87?</h3>
+            <p>
+              This package asks npm to run a script after installation. The
+              script downloads text and passes it straight to a shell to run.
+            </p>
+            <dl>
+              <div>
+                <dt>Install hook</dt>
+                <dd>+18</dd>
+              </div>
+              <div>
+                <dt>Embedded URL</dt>
+                <dd>+4</dd>
+              </div>
+              <div>
+                <dt>Download piped to a shell</dt>
+                <dd>+45</dd>
+              </div>
+              <div>
+                <dt>Run text as code (eval)</dt>
+                <dd>+20</dd>
+              </div>
+              <div>
+                <dt>CRITICAL</dt>
+                <dd>87 / 100</dd>
+              </div>
+            </dl>
+            <button id="try-example">Scan this sample ↑</button>
+          </aside>
+        </div>
+      </section>
+    </main>
     <input hidden type="file" multiple id="files" /><input
       hidden
       type="file"

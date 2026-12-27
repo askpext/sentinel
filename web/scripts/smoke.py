@@ -32,6 +32,15 @@ with sync_playwright() as pw, tempfile.TemporaryDirectory() as tmp:
     page.goto(origin)
     page.wait_for_selector("#drop")
     page.screenshot(path=str(root / "target/landing.png"))
+    page.locator(".guide-link").click()
+    assert page.locator("#how-it-works details").count() == 6
+    page.get_by_text("What is Shannon entropy?", exact=True).click()
+    assert page.locator(".steps details").nth(3).locator("p").is_visible()
+    page.locator("#try-example").click()
+    page.wait_for_selector(".verdict")
+    assert "87/100" in page.locator(".risk").inner_text()
+    assert page.locator(".risk strong").inner_text() == "CRITICAL"
+    page.locator("#back").click()
     for i, verdict in enumerate(["LOW","HIGH","CRITICAL"]):
         page.locator(".sample").nth(i).click()
         page.wait_for_selector(".verdict, .error")
@@ -107,7 +116,7 @@ with sync_playwright() as pw, tempfile.TemporaryDirectory() as tmp:
         answer = dict(verdict_summary="Clean sample",suspicious_mismatches=[],red_flags=[],false_positive_notes=[],recommended_action="Review")
         route.fulfill(json={"content":[{"text":json.dumps(answer)}]})
     page.route("**/v1/messages",mock)
-    page.get_by_text("Send dossier").click()
+    page.get_by_role("button", name="Send dossier").click()
     page.wait_for_selector("text=Clean sample")
     assert len(outbound)==1
     req=outbound[0]

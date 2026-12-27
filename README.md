@@ -8,6 +8,19 @@ sentinel scan ./project --json > dossier.json
 sentinel scan ./client.apk --ai --provider Ollama --note "An offline PDF reader"
 ```
 
+## How it works
+
+SENTINEL uses **static analysis**. It reads a program like a document, without starting it or running its installation scripts. The same Rust code scans files in the CLI, desktop app and browser. In the browser, WebAssembly (WASM) runs in a Web Worker so the page stays responsive.
+
+1. **Identify the format.** Many files start with a recognizable sequence called *magic bytes*. Changing the extension leaves those bytes intact. SENTINEL checks the internal structure too. For example, an APK is a ZIP archive containing an Android manifest.
+2. **Fingerprint the file.** SHA-256 turns the contents into a 64-character hash. Compare it with a trusted publisher’s hash to check whether you received the same bytes. A matching hash alone cannot establish safety.
+3. **Look for capabilities.** The Goblin parser reads the operating-system functions a program imports. A socket function suggests network access. Android permissions offer similar clues. Regular expressions match patterns such as URLs, sensitive paths and installation commands. A URL in a file is no proof that the program contacted it.
+4. **Measure Shannon entropy.** For each binary section, count how often each byte value occurs. A single repeated value scores 0 bits per byte. All 256 values appearing equally often score 8. SENTINEL flags values above 7 because packed or encrypted code can look like this. Compressed images can too.
+5. **Add the evidence.** Each [category](#reading-the-score) contributes points once, up to 100 total. A higher score means more reason to investigate. It does not estimate the probability of malware.
+6. **Optionally ask for an explanation.** The AI receives a compact evidence summary and instructions only when you request it. It never receives the file or changes the score. Check the JSON for private information before sending.
+
+**Try the example.** Open [How it works](https://askpext.github.io/sentinel/#how-it-works) and select **Scan this sample**. The synthetic npm package has an install hook (+18), an embedded URL (+4), a download piped directly into a shell (+45) and an `eval` command that treats text as code (+20). That adds up to **87/100 · CRITICAL**. The scanner finds those instructions without running any of them.
+
 ## Try in Browser (Zero Upload)
 
 Drop an EXE, DLL, ELF, Mach-O, APK, ZIP, script or folder into the browser. Try **Clean utility**, **Packed unsigned binary** or **Sketchy npm postinstall** for an instant demo. Each sample is real synthetic input processed by Rust in a Web Worker.

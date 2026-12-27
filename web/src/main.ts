@@ -39,6 +39,11 @@ const scanner =
 let active: Worker | undefined;
 let round = 0;
 const inputs = ["files", "folder"].map((id) => $<HTMLInputElement>("#" + id));
+$("#try-example").onclick = () => {
+  const file = sample(2);
+  start([{ file, path: file.name }], "npm-demo");
+  window.scrollTo(0, 0);
+};
 function home(message = "") {
   round++;
   active?.terminate();
@@ -46,7 +51,7 @@ function home(message = "") {
   view.innerHTML =
     '<div class="eyebrow">' +
     badge +
-    "</div><h1>Inspect before you run<span>.</span></h1><p>Check binaries, Android apps and repositories for risky behavior. Files stay on your device.</p>" +
+    '</div><h1>Inspect before you run<span>.</span></h1><p>Check binaries, Android apps and repositories for risky behavior. Files stay on your device. <a class="guide-link" href="#how-it-works">How it works ↓</a></p>' +
     (message
       ? '<div class="error" role="alert">' + esc(message) + "</div>"
       : "") +

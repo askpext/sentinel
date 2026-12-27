@@ -1,6 +1,8 @@
 import workerUrl from "./worker.ts?worker&url";
 import wasmUrl from "./pkg/sentinel_wasm_bg.wasm?url";
 
+declare const __READER_HTML__: string;
+
 export function isolate(scan: object, receive: (data: any) => void) {
   const abort = new AbortController();
   const frame = document.createElement("iframe");
@@ -46,7 +48,7 @@ export function isolate(scan: object, receive: (data: any) => void) {
     () => frame.contentWindow?.postMessage(null, "*", [port2]),
     { once: true },
   );
-  frame.src = "./reader.html";
+  frame.srcdoc = __READER_HTML__;
   document.body.append(frame);
   return {
     terminate() {

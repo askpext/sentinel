@@ -73,7 +73,11 @@ def run(page):
     for idx,(name,data,signal,tier) in enumerate(fixtures()):
         page.locator("#files").set_input_files(dict(name=name,mimeType="application/octet-stream",
                                                    buffer=data.encode() if isinstance(data,str) else data))
-        page.wait_for_selector(".verdict, #view > .error")
+        try:
+            page.wait_for_selector(".verdict, #view > .error")
+        except Exception:
+            print(name, page.locator("#view").inner_text()[:300], flush=True)
+            raise
         assert page.locator(".verdict").count(), (idx,name,page.locator("#view").inner_text()[:200])
         got = page.locator(".risk strong").inner_text()
         groups = page.locator(".fact b").all_text_contents()
@@ -111,7 +115,11 @@ def utilities(page):
         print("Offline scan", name, flush=True)
         raw = path.read_bytes()
         page.locator("#files").set_input_files(dict(name=name,mimeType="application/octet-stream",buffer=raw))
-        page.wait_for_selector(".verdict, #view > .error")
+        try:
+            page.wait_for_selector(".verdict, #view > .error")
+        except Exception:
+            print(name, page.locator("#view").inner_text()[:300], flush=True)
+            raise
         assert page.locator(".verdict").count(), (name,page.locator("#view").inner_text()[:300])
         assert page.locator("#hash code").inner_text() == hashlib.sha256(raw).hexdigest()
         tiers[page.locator(".risk strong").inner_text()] += 1

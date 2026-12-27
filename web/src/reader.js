@@ -3,7 +3,7 @@ addEventListener("message", function bind(event) {
   if (
     self === parent ||
     event.source !== parent ||
-    event.origin !== location.origin ||
+    event.origin !== new URL(document.baseURI).origin ||
     !event.ports[0]
   )
     return;

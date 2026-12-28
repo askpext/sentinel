@@ -98,7 +98,7 @@ def run(page):
         page.locator("#back").click()
     print("Browser rule benchmark", counts, flush=True)
     assert not failures, failures
-
+    return counts
 
 
 def utilities(page):
@@ -132,8 +132,8 @@ def utilities(page):
         assert page.locator("#hash code").inner_text() == hashlib.sha256(raw).hexdigest()
         digest = hashlib.sha256(raw).hexdigest()
         first = digest not in unique
-        unique.add(digest)
         tier = page.locator(".risk strong").inner_text()
+        unique.add(digest)
         tiers[tier] += 1
         if first and tier in ("HIGH", "CRITICAL"):
             for group in ("Path", "IP"):
@@ -144,3 +144,37 @@ def utilities(page):
         page.locator("#back").click()
     assert tiers, "no platform utilities available"
     print("Offline platform utility sample", dict(tiers), len(unique), "distinct hashes", flush=True)
+
+    return tiers, len(unique)
+
+
+def write_summary(counts, tiers, distinct, wasm_bytes, gzip_bytes):
+    """Record only aggregate results after all browser checks pass."""
+    import os
+
+    destination = os.getenv("GITHUB_STEP_SUMMARY")
+    if not destination:
+        return
+    total = sum(counts.values())
+    with open(destination, "a", encoding="utf-8") as out:
+        print(f"## Browser benchmark · {total} synthetic cases passed", file=out)
+        print(f"""
+| Check | Count |
+| --- | ---: |
+| Expected signal and tier | {counts['tp']} |
+| LOW controls | {counts['tn']} |
+| Partial scans at REVIEW | {counts['partial']} |
+
+These are rule regressions. They do not measure real-world malware detection.
+
+### Offline utilities
+
+SHA-256 matched Python for {sum(tiers.values())} command names covering {distinct} distinct hashes.
+Tier counts below are per command name. Utilities have no ground-truth labels.
+
+| LOW | REVIEW | HIGH | CRITICAL |
+| ---: | ---: | ---: | ---: |
+| {tiers['LOW']} | {tiers['REVIEW']} | {tiers['HIGH']} | {tiers['CRITICAL']} |
+
+WASM size was {wasm_bytes:,} bytes, or {gzip_bytes:,} bytes with gzip.
+""", file=out)

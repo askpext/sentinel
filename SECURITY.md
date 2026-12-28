@@ -6,8 +6,16 @@ SENTINEL reads files as data. It does not launch the inspected program, install 
 
 - The native reader runs as your account with a cleared environment (except Windows SystemRoot), a time limit and bounded output. This isolates parser crashes. It has no OS sandbox, hard memory quota or network restriction. Use a disposable, isolated environment for untrusted samples. Avoid scanning a tree while another process can change it.
 - Archive limits cover inspected entries and expanded data. Metadata parsing, library allocations and nested buffers can still consume significant memory. Android analysis covers selected members only. Static rules can miss behavior loaded or generated at runtime.
-- The production scanner runs in a fresh blob worker inside an opaque-origin sandboxed frame. Its policy pins the bootstrap script by hash and denies connections. The page loads static assets and transfers them and selected files through a private MessageChannel. The worker cannot read page storage. Cancellation, timeout and completion discard the frame. The main page remains trusted and has access to selected files and optional analyst settings. This is browser isolation, with no guarantee against browser flaws or a compromised site. Loading the site still requests static assets. The optional analyst sends a reduced summary to your configured endpoint on request. Native notes are included verbatim. Check the endpoint before entering credentials. Protect exported reports as sensitive data. Treat generated text as untrusted.
-- The scores are heuristic. Regression fixtures check known behaviors. They do not establish detection rates, false-negative rates or independent assurance.
+
+## Browser isolation and privacy
+
+The page loads the WASM module and worker code, then passes them and your selection through a private MessageChannel. Each scan runs in a new worker inside a sandboxed frame with an opaque origin. The frame’s Content Security Policy pins its startup script by hash and blocks network connections. The scanner cannot read the page’s stored analyst keys. Completion, cancellation or the two-minute timeout discards the frame.
+
+The main page still has access to the selected files and analyst settings. Isolation depends on the browser and the integrity of the delivered site. The service worker caches only static app assets for offline use. Downloaded reports remain on disk until you remove them and can contain sensitive paths or URLs.
+
+The optional analyst sends a reduced summary to your chosen endpoint on request. Native notes are included verbatim. Verify the endpoint before entering credentials. Browser keys use session storage by default. Choosing **Remember key** persists the key in local storage. Scripts on the same origin can access browser storage. Treat model output as untrusted.
+
+The [benchmark](BENCHMARKS.md) checks the production bundle with synthetic inputs and installed utilities. It does not establish detection rates, false-negative rates or independent assurance.
 
 ## Verify a build
 

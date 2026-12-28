@@ -1,12 +1,14 @@
 # SENTINEL
 
-**Inspect before you run.** Drop a download onto a native desktop, or pipe a compact evidence report into your own tooling. The scanner reads bytes. It never launches the target, runs package scripts or loads a target library.
+**Inspect before you run.** Drop a file or folder into SENTINEL to see what it might do, where the evidence came from and what to check next. The scanner reads bytes without launching the program or running installation scripts.
 
-```sh
-sentinel scan ./download
-sentinel scan ./project --json > dossier.json
-sentinel scan ./client.apk --ai --provider Ollama --note "An offline PDF reader"
-```
+**[Open SENTINEL in your browser](https://askpext.github.io/sentinel/)** · [Benchmark results](BENCHMARKS.md) · [Security model](SECURITY.md) · [Native downloads](https://github.com/askpext/sentinel/releases)
+
+## Try in Browser (Zero Upload)
+
+Drop an EXE, DLL, ELF, Mach-O, APK, ZIP, script or repository folder into the [web app](https://askpext.github.io/sentinel/). No installation or account is required. Try **Sketchy npm postinstall** to see a score of **87/100** and expand the strongest finding to see what triggered it.
+
+Local scans stay on your device. The optional AI analyst sends a reduced summary only when you request it. A LOW score cannot establish that a file is safe.
 
 ## How it works
 
@@ -21,11 +23,9 @@ SENTINEL uses **static analysis**. It reads a program like a document, without s
 
 **Try the example.** Open [How it works](https://askpext.github.io/sentinel/#how-it-works) and select **Scan this sample**. The synthetic npm package has an install hook (+18), an embedded URL (+4), a download piped directly into a shell (+45) and an `eval` command that treats text as code (+20). That adds up to **87/100 · CRITICAL**. The scanner finds those instructions without running any of them.
 
-## Try in Browser (Zero Upload)
+## Run the browser app locally
 
-Drop an EXE, DLL, ELF, Mach-O, APK, ZIP, script or folder into the browser. Try **Clean utility**, **Packed unsigned binary** or **Sketchy npm postinstall** for an instant demo. Each sample is real synthetic input processed by Rust in a Web Worker.
-
-**Run locally** with Node 24, npm and Rust. The wasm-bindgen CLI version must match Cargo.lock.
+Use Node 24, npm and Rust. The wasm-bindgen CLI version must match Cargo.lock.
 
 ```sh
 rustup target add wasm32-unknown-unknown
@@ -46,11 +46,13 @@ Open **Overview & capabilities** to see which categories added points. Expand a 
 - **Full evidence JSON** saves all retained observations, stable IDs within this scan, score drivers and coverage limits under the `sentinel.web/1` schema.
 - **Text report** saves a readable checklist with SHA-256 and cited evidence. Full reports may contain private URLs and paths. Treat them like the original files.
 
-### What the browser tests measure
+### Browser benchmarks
 
-[The benchmark](web/scripts/benchmark.py) runs through Chromium against the built WASM scanner. It checks 28 expected signals, 19 controls and 4 partial scans. Cases include paired ELF and Android fixtures, npm lifecycle scripts, nested ZIPs, UTF-16LE strings and documentation examples. Each test checks the tier and coverage, plus the expected category when applicable. The positive threshold is REVIEW or higher. Partial inputs are scored separately.
+[Build `7124ce8`](https://github.com/askpext/sentinel/actions/runs/52164698593) passed **51 of 51 synthetic cases** in Chromium. The suite checks 28 expected signals, 19 LOW controls and 4 incomplete scans. The compressed WASM module was 637,832 bytes.
 
-These are synthetic rule regressions. Passing them cannot establish real-world malware detection rates. A separate offline run checks SHA-256 against Python for installed utilities and prints their observed tiers. System versions vary. Run both suites using the browser smoke test below.
+See [benchmark results and reproduction steps](BENCHMARKS.md) for the offline utility sample, CLI comparisons and limitations. The suite measures rule behavior. It cannot estimate malware detection accuracy.
+
+### Privacy and hosting
 
 **Private by default.** Local scanning sends no file bytes to a server. Use the JSON tab to export the ≤4 KiB dossier. The optional analyst sends a separate summary of categories, scores, evidence IDs and coverage limits and a fixed prompt directly to the selected provider when you click **Send dossier**. Review it first. Models can misinterpret evidence. Browser keys use session storage unless you check **Remember key**. Use a restricted key on a trusted origin. Browser storage is accessible to scripts on the same origin. A provider that blocks CORS requires the native client.
 
@@ -68,18 +70,26 @@ cargo run --release -p sentinel-app
 
 The two programs land in `target/release` as `sentinel` and `sentinel-app` (add `.exe` on Windows). The release workflow runs on main, version tags and manual dispatch, producing separate Windows x64, Linux x64 and macOS Intel and Apple Silicon artifacts.
 
-## Inspect a download
+### Inspect a download on desktop
 
 1. Drop one file or directory, or use **Select file** or **Select folder**. A macOS .app is a directory. Recent items live in memory for this session.
 2. Check the file hash, type, score and partial-scan indicator. The table puts weighted evidence first. Filter by text or location, then use **Sections** for entropy and **Permissions & hooks** for setup behavior.
 3. Open **AI analyst** to preview the outgoing summary or copy the more detailed local JSON. Settings starts in offline mode. Choose a provider, verify the URL, enter a key if needed and turn offline mode off. Only **Run AI analysis** sends a request.
+
+### CLI examples
+
+```sh
+sentinel scan ./download
+sentinel scan ./project --json > dossier.json
+sentinel scan ./client.apk --ai --provider Ollama --note "An offline PDF reader"
+```
 
 ## Data flow
 
 ```text
 CLI / GPUI desktop ──► scan(path) ──► bounded reads and sorted directory walk
                                                          │
-Vite UI ──► Web Worker ──► crates/wasm ──► scan_bytes / scan_virtual_files
+Web UI ──► sandboxed worker ──► crates/wasm ──► scan_bytes / scan_virtual_files
                                                          │
                                   crates/core ◄──────────┘
                                   ├─ SHA-256 and deterministic score
@@ -104,7 +114,7 @@ Vite UI ──► Web Worker ──► crates/wasm ──► scan_bytes / scan_v
 
 ## Scan boundaries
 
-The desktop and CLI launch a separate copy of SENTINEL to read files. The parent stops it after 120 seconds and rejects replies over 24 MiB. A reader failure produces no verdict. Browser scans use a dedicated Web Worker. Partial scans list the reasons for incomplete coverage.
+The desktop and CLI launch a separate copy of SENTINEL to read files. The parent stops it after 120 seconds and rejects replies over 24 MiB. A reader failure produces no verdict. Each browser scan gets a fresh Web Worker in a sandboxed frame. The browser discards the frame on cancellation, completion or timeout (120 seconds). Partial scans list the reasons for incomplete coverage.
 
 Read the [security model](SECURITY.md) before relying on a verdict. These changes apply to builds from current source and the updated website. The original v0.1.0 downloads predate them.
 
@@ -122,7 +132,7 @@ Only the first occurrence of a category contributes. Scores cap at 100. LOW is 0
 | Persistence | 24 |
 | Shell import | 22 |
 | Section entropy above 7 bits/byte, encoded blob, dynamic execution | 20 each |
-| Bare .env filename in compiled code | 6 |
+| Bare `.env` filename in compiled code | 6 |
 | Sensitive path, installation hook | 18 each |
 | Literal IP / network API / registry write / native APK library / URL | 12 / 8 / 8 / 5 / 4 |
 
@@ -148,7 +158,7 @@ Plain `--json` emits a compact dossier, including total observation count and a 
 * PE imports and certificate directory presence, ELF dynamic imports, Mach-O imports and signature commands. Signature presence says nothing about trust. Stripped, encrypted or dynamically resolved code can hide behavior.
 * APK manifests, selected sensitive permissions, native library names and ELF imports and DEX string hints. No bytecode control-flow analysis or Android signature verification.
 * Installation hooks, suspicious paths, encoded strings, URLs and IPs. These are lexical indicators. Comments, tests, compressed assets and legitimate installers can trigger them. No DNS lookups, remote reputation checks, emulation or deobfuscation.
-* Regular files up to 250 MiB, directories up to 512 MiB of input and 12,000 visited entries. Links are skipped. ZIP and APK archives have a shared 10,000-entry limit across the scan, up to three archive levels, a 2 MiB manifest limit, 64 MiB per inspected member and 256 MiB aggregate expansion budget. Findings and string matches are capped. Review partial reports carefully.
+* The browser accepts up to 250 MiB total and 12,000 files. Native builds allow 250 MiB per file and up to 512 MiB and 12,000 visited entries per directory scan. Native directory scans skip links. ZIP and APK archives have a shared 10,000-entry limit across the scan, up to three archive levels, a 2 MiB manifest limit, 64 MiB per inspected member and 256 MiB aggregate expansion budget. Findings and string matches are capped. Review partial reports carefully.
 * Static parsers still process hostile data. Use a stable, read-only copy and isolate especially risky inputs. Keep OS antivirus and sandbox protections enabled.
 
 ## Development
@@ -160,8 +170,6 @@ cargo clippy --workspace
 cargo build --release
 ```
 
-For browser smoke tests, build the web bundle, run `cargo build -p sentinel`, install Python Playwright and Chromium, then run `python web/scripts/smoke.py` from the repository root. The test serves the production bundle locally, compares browser exports byte for byte with CLI results, checks offline reload and intercepts a mock analyst request.
-
-Fixtures are synthetic. Provider tests use a loopback listener and require no key. No sample is executed.
+Follow the [browser test instructions](BENCHMARKS.md#reproduce-the-checks) to compare WASM with the CLI, verify the isolation policy and run the offline benchmark. The analyst test uses a mock provider and requires no API key.
 
 [MIT](LICENSE)

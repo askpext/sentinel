@@ -53,7 +53,7 @@ with sync_playwright() as pw, tempfile.TemporaryDirectory() as tmp:
         page.locator("#back").click()
 
     import benchmark
-    benchmark.run(page)
+    counts = benchmark.run(page)
     page.locator(".sample").last.click()
     page.wait_for_selector(".why summary")
     assert "+45" in page.locator(".why summary").first.inner_text()
@@ -130,7 +130,7 @@ with sync_playwright() as pw, tempfile.TemporaryDirectory() as tmp:
     page.wait_for_selector(".verdict")
     assert page.locator(".risk strong").inner_text() == "LOW"
     page.locator("#back").click()
-    benchmark.utilities(page)
+    tiers, distinct = benchmark.utilities(page)
     page.locator(".sample").first.click()
     page.wait_for_selector(".verdict")
     page.context.set_offline(False)
@@ -180,4 +180,5 @@ with sync_playwright() as pw, tempfile.TemporaryDirectory() as tmp:
     assert probe.locator("#drop").is_visible()
     print("Opaque worker, blocked fetch and cancellation verified")
     browser.close()
+    benchmark.write_summary(counts, tiers, distinct, len(wasm), len(gzip.compress(wasm)))
 server.shutdown()
